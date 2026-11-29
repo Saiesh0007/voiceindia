@@ -1,0 +1,246 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Bolo Khata · Pitch deck</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@600;700;800&family=Mukta:wght@400;600;700&display=swap">
+<style>
+  @page { size: 1920px 1080px; margin: 0; }
+  :root {
+    --ground: #F7F5F0; --surface: #FFFFFF; --chip: #EFEBE1; --night: #12204D; --ink: #1A1A17; --muted: #5E5B53;
+    --line: #E7E2D6; --pen: #2340A8; --pen-tint: #E9EDFB; --udhaar: #B42318; --udhaar-tint: #FDECEA;
+    --jama: #05704A; --jama-tint: #E3F3EA; --note: #FFF4CC; --night-text: #C9D3F5; --wave: #9DB2FF;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; background: #ccc; font-family: 'Mukta', sans-serif; color: var(--ink); -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  .slide { width: 1920px; height: 1080px; position: relative; overflow: hidden; background: var(--ground); padding: 110px 130px 90px; display: flex; flex-direction: column; page-break-after: always; break-after: page; }
+  .slide.night { background: var(--night); color: #fff; }
+  .kicker { font-weight: 700; font-size: 26px; color: var(--pen); letter-spacing: .01em; }
+  .night .kicker { color: var(--wave); }
+  h1 { font: 800 96px/1 'Baloo 2'; letter-spacing: -0.025em; margin: 16px 0 0; }
+  h2 { font: 800 72px/1.04 'Baloo 2'; letter-spacing: -0.02em; margin: 14px 0 0; max-width: 1500px; }
+  .lead { font-size: 34px; line-height: 1.38; color: var(--muted); margin: 24px 0 0; max-width: 1300px; }
+  .night .lead { color: var(--night-text); }
+  .foot { position: absolute; left: 130px; right: 130px; bottom: 44px; display: flex; justify-content: space-between; font-size: 20px; color: var(--muted); }
+  .night .foot { color: var(--night-text); }
+  .foot b { font-weight: 700; color: var(--ink); }
+  .night .foot b { color: #fff; }
+  .grid { display: grid; gap: 28px; margin-top: 56px; }
+  .g2 { grid-template-columns: 1fr 1fr; } .g3 { grid-template-columns: repeat(3, 1fr); } .g4 { grid-template-columns: repeat(4, 1fr); }
+  .card { background: var(--surface); border: 2px solid var(--line); border-radius: 30px; padding: 32px 34px; }
+  .night .card { background: rgba(255,255,255,.06); border-color: rgba(255,255,255,.14); }
+  .card h3 { font: 800 40px/1.08 'Baloo 2'; margin: 0 0 10px; }
+  .card p { font-size: 25px; line-height: 1.42; color: var(--muted); margin: 0; }
+  .night .card p { color: var(--night-text); }
+  .red { color: var(--udhaar); } .green { color: var(--jama); } .blue { color: var(--pen); }
+  .night .blue { color: var(--wave); }
+  .big { font: 800 64px/1 'Baloo 2'; letter-spacing: -0.02em; }
+  .tag { display: inline-block; padding: 6px 16px; border-radius: 999px; background: var(--pen-tint); color: var(--pen); font-weight: 700; font-size: 21px; margin-bottom: 14px; }
+  .logo { width: 64px; height: 64px; border-radius: 20px; background: var(--pen); color: #fff; display: grid; place-items: center; }
+  .phone { border-radius: 40px; box-shadow: 0 30px 70px rgba(18,32,77,.22); display: block; }
+  ul.clean { list-style: none; padding: 0; margin: 0; }
+  ul.clean li { font-size: 27px; line-height: 1.4; padding: 14px 0; border-top: 2px solid var(--line); display: grid; grid-template-columns: 330px 1fr; gap: 26px; }
+  ul.clean li:first-child { border-top: 0; }
+  ul.clean li b { font-weight: 700; }
+  ul.clean li span { color: var(--muted); }
+  .steps { display: grid; grid-template-columns: repeat(4, 1fr); gap: 34px; margin-top: 46px; align-items: start; }
+  .step { display: flex; flex-direction: column; align-items: center; text-align: center; }
+  .step img { width: 290px; border-radius: 30px; }
+  .step .n { font: 800 30px/1 'Baloo 2'; color: var(--pen); margin-top: 20px; }
+  .step .t { font-size: 25px; line-height: 1.35; color: var(--muted); margin-top: 6px; }
+  .pipe { display: flex; align-items: stretch; gap: 0; margin-top: 60px; }
+  .pipe .box { flex: 1; background: rgba(255,255,255,.06); border: 2px solid rgba(255,255,255,.16); border-radius: 26px; padding: 26px 24px; }
+  .pipe .box b { display: block; font: 800 32px/1.1 'Baloo 2'; color: #fff; margin-bottom: 8px; }
+  .pipe .box span { font-size: 22px; line-height: 1.38; color: var(--night-text); }
+  .pipe .arrow { width: 56px; display: grid; place-items: center; color: var(--wave); font-size: 40px; flex: none; }
+  .phase { display: grid; grid-template-columns: 250px 1fr; gap: 30px; padding: 24px 0; border-top: 2px solid var(--line); }
+  .phase:first-child { border-top: 0; }
+  .phase .when { font: 800 32px/1.1 'Baloo 2'; color: var(--pen); }
+  .phase h3 { font: 700 33px/1.15 'Baloo 2'; margin: 0 0 6px; }
+  .phase p { font-size: 25px; line-height: 1.4; color: var(--muted); margin: 0; }
+  .metric { display: flex; align-items: baseline; gap: 18px; }
+  table { border-collapse: collapse; width: 100%; margin-top: 40px; }
+  td { font-size: 25px; line-height: 1.35; padding: 15px 18px; border-top: 2px solid var(--line); vertical-align: top; }
+  tr:first-child td { border-top: 0; }
+  td:first-child { font-weight: 700; width: 430px; }
+  td:last-child { color: var(--muted); }
+  .say { font: 700 40px/1.3 'Baloo 2'; }
+  table.dense td { font-size: 21px; padding: 10px 14px; line-height: 1.32; }
+</style>
+</head>
+<body>
+
+<!-- 1. Title -->
+<section class="slide">
+  <div style="display:grid;grid-template-columns:1fr 470px;gap:80px;align-items:center;height:100%">
+    <div>
+      <span class="logo"><svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3M8 21h8"/></svg></span>
+      <div class="kicker" style="margin-top:34px">Team Spectrum · Round 2 · Livelihoods and small business</div>
+      <h1 style="font-size:124px">Bolo Khata<br><span class="blue">बोलो खाता</span></h1>
+      <p class="lead">A voice-first credit ledger for India’s small shops. The shopkeeper says the entry the way they already talk. It reads it back, hears “हाँ”, and saves it.</p>
+      <p class="lead" style="font-size:28px;margin-top:40px;color:var(--ink)"><b>Try it:</b> saiesh0007.github.io/voiceindia<br><b>Code:</b> github.com/Saiesh0007/voiceindia</p>
+    </div>
+    <img class="phone" src="img/confirm.jpg" style="width:452px" alt="">
+  </div>
+</section>
+
+<!-- 2. Problem -->
+<section class="slide">
+  <div class="kicker">The problem</div>
+  <h2>Udhaar runs India’s corner shops, and it lives in a paper notebook</h2>
+  <p class="lead">Regular customers take goods now and pay at month-end. The shopkeeper tracks it by hand, during the rush, with one hand on the scale.</p>
+  <div class="grid g3">
+    <div class="card"><h3 class="red">Missed</h3><p>Entries get skipped during the rush. Every forgotten line is money the shop never gets back.</p></div>
+    <div class="card"><h3 class="red">Disputed</h3><p>Smudged or missing notes turn into “I already paid you”. Shopkeepers usually give in to keep the customer.</p></div>
+    <div class="card"><h3 class="red">Awkward</h3><p>Asking a neighbour for money face-to-face is uncomfortable, so dues pile up for months.</p></div>
+  </div>
+  <div class="grid g3" style="margin-top:28px">
+    <div><div class="big">~1.2 crore</div><p class="lead" style="font-size:25px;margin-top:8px">kirana stores in India (commonly cited estimate), plus tens of lakhs of street vendors</p></div>
+    <div><div class="big">Every day</div><p class="lead" style="font-size:25px;margin-top:8px">dozens of credit sales per shop, each one a chance to forget an entry</p></div>
+    <div><div class="big">Typing apps</div><p class="lead" style="font-size:25px;margin-top:8px">exist, but they need forms, contacts and keyboards, often in English</p></div>
+  </div>
+</section>
+
+<!-- 3. Users -->
+<section class="slide">
+  <div class="kicker">Our users</div>
+  <h2>Built for the person behind the counter</h2>
+  <div class="grid g3">
+    <div class="card"><span class="tag">Primary</span><h3>Shopkeepers who sell on credit</h3><p>Kirana owners, vegetable and fruit vendors, chai stalls, dairies, small hardware counters. Busy hands, often limited schooling, more at home in Hindi or Marathi than English. Comfortable with WhatsApp and UPI.</p></div>
+    <div class="card"><span class="tag">Secondary</span><h3>Their credit customers</h3><p>Mostly daily-wage and low-income families who buy on month-end credit. They get a clear record of what they owe and a polite reminder they can pay from with one tap.</p></div>
+    <div class="card"><span class="tag">Also</span><h3>Family at the counter</h3><p>Spouses and children who help out. A spoken, shared ledger means entries no longer depend on one person’s memory.</p></div>
+  </div>
+  <p class="lead" style="margin-top:44px;font-size:29px">First-year goal: <b style="color:var(--ink)">10,000 shops in 2–3 states</b>. With dozens of credit customers each, that reaches roughly <b style="color:var(--ink)">3–5 lakh families</b>.</p>
+</section>
+
+<!-- 3b. Market -->
+<section class="slide">
+  <div class="kicker">Addressable market</div>
+  <h2>Every shop that sells on credit is a user</h2>
+  <div class="grid g3">
+    <div class="card"><span class="tag">TAM</span><div class="big">~1.2 crore+</div><h3 style="margin-top:14px">small shops in India</h3><p>Kirana stores (commonly cited estimate), plus tens of lakhs of street vendors, dairies and chai stalls. Most run informal credit (udhaar).</p></div>
+    <div class="card"><span class="tag">SAM</span><div class="big">~50–60 lakh</div><h3 style="margin-top:14px">shops we can serve today</h3><p>Our estimate: shops in Hindi- and Marathi-speaking states (about half of India’s shops) that give credit and own an Android phone. These are the languages the prototype speaks now.</p></div>
+    <div class="card"><span class="tag">Year 1 target</span><div class="big">10,000</div><h3 style="margin-top:14px">shops in 2–3 states</h3><p>Reaching about 3–5 lakh credit customers. Tamil and Bengali roughly double the serviceable market.</p></div>
+  </div>
+  <p class="lead" style="margin-top:40px;font-size:27px"><b style="color:var(--ink)">Business model (to validate in the pilot):</b> the core voice ledger stays free. Paid add-ons for shops that grow: cloud backup and a second family phone, automatic WhatsApp reminders, and, with the shopkeeper’s consent, a credit history shared with lenders for small business loans (referral fee).</p>
+</section>
+
+<!-- 4. Why voice -->
+<section class="slide night">
+  <div class="kicker">Why voice comes first</div>
+  <h2>Speaking is the only input that doesn’t stop the work</h2>
+  <div class="grid g4">
+    <div class="card"><h3>Hands are busy</h3><p>Weighing rice, handing change. Voice works while the shop keeps moving.</p></div>
+    <div class="card"><h3>No keyboard, no script barrier</h3><p>Many shopkeepers do sums in their head but type slowly, especially in Devanagari.</p></div>
+    <div class="card"><h3>It’s already a habit</h3><p>Shopkeepers already say “likh lo, 240” out loud. Bolo Khata just captures it.</p></div>
+    <div class="card"><h3>Trust by hearing it back</h3><p>Every entry is read back in their own language before it’s saved.</p></div>
+  </div>
+  <p class="say" style="margin-top:60px;color:#fff">“सुनीता दीदी का 240 उधार लिख दो, आटा और तेल”</p>
+  <p class="lead" style="margin-top:8px">One sentence gives the name, amount, credit or payment, and items. No form.</p>
+</section>
+
+<!-- 5. Core flow -->
+<section class="slide">
+  <div class="kicker">The core flow (working today)</div>
+  <h2>Speak. Hear it back. Say “हाँ”. Saved.</h2>
+  <div class="steps">
+    <div class="step"><img class="phone" src="img/listen.jpg" alt=""><div class="n">1 · Speak</div><div class="t">Hold the mic. Words appear live as they’re heard.</div></div>
+    <div class="step"><img class="phone" src="img/confirm.jpg" alt=""><div class="n">2 · Read back</div><div class="t">Name, ₹ amount, type and items, with the balance change ₹900 → ₹1,140.</div></div>
+    <div class="step"><img class="phone" src="img/saved.jpg" alt=""><div class="n">3 · Saved</div><div class="t">After “हाँ”: chime, spoken confirmation, one-tap undo.</div></div>
+    <div class="step"><img class="phone" src="img/which.jpg" alt=""><div class="n">4 · Asks, not guesses</div><div class="t">Two Rameshes? It asks which one. Answer “दो” or “दूधवाले”.</div></div>
+  </div>
+</section>
+
+<!-- 6. Real shops -->
+<section class="slide">
+  <div class="kicker">Built for real shops</div>
+  <h2>Noise, accents, mixed languages and misheard input</h2>
+  <table>
+    <tr><td>Noise</td><td>Push-to-talk listens only when asked. A live transcript shows exactly what was heard.</td></tr>
+    <tr><td>Mixed languages and scripts</td><td>Every word becomes a phonetic key, so सुनीता, Sunita and Suneeta all match. Hindi, Marathi, Hinglish and English work in one parser.</td></tr>
+    <tr><td>Spoken numbers</td><td>“दो सौ चालीस”, “ढाई सौ”, “साढ़े तीन सौ”, Marathi “पाचशे”, “two forty”. “लिख दो” is not the number 2, and “दो किलो” is a quantity, not the amount.</td></tr>
+    <tr><td>Misheard or missing</td><td>Uses the recogniser’s top 4 guesses. Asks one short follow-up (“कितने रुपये?”). “नहीं, 300” corrects the amount on the spot.</td></tr>
+    <tr><td>Expensive mistakes</td><td>Amounts above ₹5,000, or 10× the usual, get a second “पक्का?”. The transcript is kept with every entry for disputes.</td></tr>
+    <tr><td>Never stuck</td><td>After two misses it offers typing or hand entry. The ledger works offline.</td></tr>
+  </table>
+</section>
+
+<!-- 7. How it works -->
+<section class="slide night">
+  <div class="kicker">How it works</div>
+  <h2>No API keys. No server. The ledger stays on the phone.</h2>
+  <div class="pipe">
+    <div class="box"><b>Hear</b><span>Browser speech recognition in hi-IN, mr-IN or en-IN, top 4 guesses</span></div>
+    <div class="arrow">→</div>
+    <div class="box"><b>Normalise</b><span>Devanagari → Latin → phonetic key, so script and spelling stop mattering</span></div>
+    <div class="arrow">→</div>
+    <div class="box"><b>Understand</b><span>Numbers, intent, customer (fuzzy and phonetic), items, confidence</span></div>
+    <div class="arrow">→</div>
+    <div class="box"><b>Confirm</b><span>Ask for any missing piece, read back, wait for “हाँ”</span></div>
+    <div class="arrow">→</div>
+    <div class="box"><b>Keep</b><span>On-device ledger. WhatsApp and UPI links for collection</span></div>
+  </div>
+  <div class="grid g4" style="margin-top:48px">
+    <div class="card"><h3>₹0 to run</h3><p>Static web app. No cloud bill, no AI API.</p></div>
+    <div class="card"><h3>Private</h3><p>Credit data never leaves the phone unless a reminder is sent.</p></div>
+    <div class="card"><h3>21 tests</h3><p>Hindi, Marathi, Hinglish and English sentences. CI on every push.</p></div>
+    <div class="card"><h3>One command</h3><p><b style="color:#fff">docker compose up</b>, or open the live link.</p></div>
+  </div>
+</section>
+
+<!-- 8. Dependencies -->
+<section class="slide">
+  <div class="kicker">Third-party dependencies</div>
+  <h2>What we rely on, what it costs, and the fallback</h2>
+  <table class="dense" style="margin-top:26px">
+    <tr><td style="width:330px;color:var(--pen)">Dependency</td><td style="width:200px;font-weight:700;color:var(--pen)">Cost</td><td style="color:var(--pen);font-weight:700">Availability risk and our fallback</td></tr>
+    <tr><td>Speech recognition: the browser’s Web Speech API (Chrome and Edge use the vendor’s online speech service; Safari uses Apple’s)</td><td style="font-weight:700;color:var(--ink)">₹0, no key</td><td>No SLA or quota guarantee, needs internet, Firefox unsupported, accuracy varies by accent. Fallback: typing and hand entry work everywhere, and the ledger works offline. Plan: on-device open-source Indic speech models (e.g. AI4Bharat), or a paid per-minute speech API behind the same interface.</td></tr>
+    <tr><td>Speech synthesis: the phone’s built-in voices</td><td style="font-weight:700;color:var(--ink)">₹0</td><td>Hindi and English voices are standard on Android; a Marathi voice is often missing, so replies fall back to the Hindi voice. Everything spoken is also shown on screen, and replies can be muted.</td></tr>
+    <tr><td>Understanding the sentence: our own parser</td><td style="font-weight:700;color:var(--ink)">₹0</td><td>No AI model or API, so there are no keys, no per-request cost and no outage risk. 21 automated tests guard it.</td></tr>
+    <tr><td>WhatsApp (wa.me links)</td><td style="font-weight:700;color:var(--ink)">₹0</td><td>The shopkeeper taps send, so no Business API is needed. Automated reminders later would use the WhatsApp Business API, which charges per message.</td></tr>
+    <tr><td>UPI (upi://pay links, NPCI standard)</td><td style="font-weight:700;color:var(--ink)">₹0, no fees</td><td>Works with any UPI app. Some apps don’t open links from chats, so the message also carries the UPI ID as plain text.</td></tr>
+    <tr><td>Hosting: GitHub Pages / Docker (nginx)</td><td style="font-weight:700;color:var(--ink)">₹0</td><td>Static files only, so any host or CDN works. Fonts load from Google Fonts with system-font fallback offline.</td></tr>
+  </table>
+  <p class="lead" style="font-size:24px;margin-top:20px"><b style="color:var(--ink)">Main risk:</b> a misheard entry breaks trust. So nothing saves without a spoken “हाँ”, big amounts are double-checked, the transcript is kept, and any entry can be fixed with one tap.</p>
+</section>
+
+<!-- 9. Launch plan -->
+<section class="slide">
+  <div class="kicker">Go-to-market plan</div>
+  <h2>From 30 shops to 10,000</h2>
+  <div style="margin-top:36px">
+    <div class="phase"><div class="when">Now</div><div><h3>Working prototype, live</h3><p>Hindi, Marathi and Hinglish. Core loop, follow-ups, corrections, reminders, offline ledger.</p></div></div>
+    <div class="phase"><div class="when">Months 1–2</div><div><h3>Pilot: 20–30 shops in 2–3 cities</h3><p>Install in person, then compare 4 weeks before and after: missed entries, days to repayment, disputes, time per entry.</p></div></div>
+    <div class="phase"><div class="when">Months 3–6</div><div><h3>More languages, voice offline</h3><p>Tamil and Bengali; on-device Indic speech recognition for weak-signal areas; backup to the shopkeeper’s own Google Drive; a second family phone.</p></div></div>
+    <div class="phase"><div class="when">Months 6–12</div><div><h3>Grow through people shops already trust</h3><p>Kirana associations and the FMCG distributor reps who visit every shop weekly. Goal: 10,000 shops in 2–3 states. The core ledger stays free; with consent, a clean credit history can later help shopkeepers get small business loans.</p></div></div>
+  </div>
+</section>
+
+<!-- 10. Measure -->
+<section class="slide">
+  <div class="kicker">How we’ll know it works</div>
+  <h2>Pilot success looks like this</h2>
+  <div class="grid g3">
+    <div class="card"><div class="big green">60%+</div><h3 style="margin-top:14px">still using it after 30 days</h3><p>Shops recording by voice, compared with entries per day in their old notebook.</p></div>
+    <div class="card"><div class="big green">85%+</div><h3 style="margin-top:14px">read-backs right first time</h3><p>Split by language and noise level, so weak spots show up early.</p></div>
+    <div class="card"><div class="big green">Faster</div><h3 style="margin-top:14px">money back, fewer fights</h3><p>Days to repayment, reminders that lead to a UPI payment, and payment arguments per month.</p></div>
+  </div>
+  <p class="lead" style="margin-top:44px">If most shops keep using it, money comes back faster and arguments fall, Bolo Khata is working.</p>
+</section>
+
+<!-- 11. Close -->
+<section class="slide night">
+  <div style="display:grid;grid-template-columns:1fr 470px;gap:80px;align-items:center;height:100%">
+    <div>
+      <div class="kicker">Try it now, in Chrome</div>
+      <h1 style="font-size:110px">Say it, and it’s<br>in the khata.</h1>
+      <p class="lead" style="margin-top:36px">Hold the mic and say:</p>
+      <p class="say" style="margin-top:6px">“सुनीता दीदी का 240 उधार लिख दो”</p>
+      <p class="lead" style="font-size:29px;margin-top:40px;color:#fff"><b>Live:</b> saiesh0007.github.io/voiceindia<br><b>Code:</b> github.com/Saiesh0007/voiceindia</p>
+    </div>
+    <img class="phone" src="img/marathi.jpg" style="width:452px" alt="">
+  </div>
+</section>
+
+</body>
+</html>

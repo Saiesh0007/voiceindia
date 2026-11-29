@@ -24,6 +24,8 @@ docker compose up
 
 Then open **http://localhost:8080** in **Chrome or Edge** and allow the microphone.
 
+No `.env` is needed. [.env.example](.env.example) lists the only setting, the optional `PORT` (default 8080).
+
 Without Docker, any static server works: `cd app && python -m http.server 8080`.
 
 | Want to… | Do this |

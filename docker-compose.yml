@@ -4,5 +4,5 @@ services:
     build: .
     image: bolo-khata:latest
     ports:
-      - "8080:80"
+      - "${PORT:-8080}:80"
     restart: unless-stopped
