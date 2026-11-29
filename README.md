@@ -4,6 +4,8 @@
 
 Theme: **Livelihoods and small business**
 
+**▶ Live:** https://saiesh0007.github.io/voiceindia/ (open in Chrome or Edge, allow the mic) · add `?reset` for fresh demo data
+
 ---
 
 ## The problem
