@@ -303,3 +303,28 @@ svg { flex: none; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
 }
+
+/* ---- finale: corrections, several entries, stopwatch */
+.fixed { margin: 12px 0 0; padding: 10px 12px; border-radius: 14px; background: var(--jama-tint); color: var(--jama-deep); font-size: 15px; font-weight: 600; display: flex; gap: 8px; align-items: center; }
+.fixed svg { flex: none; }
+.fixed s, .fixed-inline s { opacity: .7; text-decoration-thickness: 2px; }
+.batch { list-style: none; margin: 14px 0 0; padding: 0; display: grid; gap: 10px; }
+.batch-row { display: flex; align-items: center; gap: 12px; padding: 12px 14px; border-radius: 18px; border: 2px solid var(--line); background: var(--surface); animation: rise .3s var(--ease-out) both; }
+.batch-row:nth-child(2) { animation-delay: 80ms; }
+.batch-row:nth-child(3) { animation-delay: 160ms; }
+.batch-row:nth-child(n+4) { animation-delay: 240ms; }
+.batch-row .info { flex: 1; min-width: 0; }
+.batch-row .name { display: block; font-weight: 700; font-size: 18px; }
+.batch-row .meta { display: block; font-size: 14px; color: var(--muted); }
+.batch-row .fixed-inline { color: var(--jama-deep); font-weight: 600; }
+.batch-row .right { display: flex; flex-direction: column; align-items: flex-end; gap: 6px; }
+.batch-row .amt { font: 800 22px/1 var(--display); }
+.batch-row .amt.credit { color: var(--udhaar); }
+.batch-row .amt.payment { color: var(--jama); }
+.batch-row .pill { font-size: 14px; padding: 2px 10px; }
+.race { position: fixed; right: 12px; top: calc(12px + env(safe-area-inset-top)); z-index: 60; padding: 8px 14px; border-radius: 14px; background: var(--night); color: #fff;
+  font: 800 28px/1 var(--display); font-variant-numeric: tabular-nums; min-width: 92px; text-align: center; box-shadow: 0 6px 20px rgba(0, 0, 0, .25); pointer-events: none; }
+.race.done { background: var(--jama); }
+@media (prefers-reduced-motion: reduce) { .batch-row { animation: none; } }
+/* keep the toast's Undo clear of the stopwatch */
+.has-race .toast { top: calc(76px + env(safe-area-inset-top)); }

@@ -29,7 +29,7 @@ const T = {
     holdToTalk: 'दबाकर बोलें', listening: 'सुन रहा हूँ…', understood: 'समझ गया', thinking: 'समझ रहा हूँ…',
     releaseToSend: 'छोड़ें तो लिख दूँ', tapToStop: 'बोलकर रुकें, या दबाएँ',
     sayLike: 'ऐसे बोलिए',
-    examples: ['सुनीता दीदी का 240 उधार लिख दो, आटा और तेल', 'रमेश ने 500 जमा किए', 'सुनीता का कितना बाकी है?', 'आज का हिसाब', 'सबको रिमाइंडर भेज दो', 'गलत हो गया'],
+    examples: ['सुनीता दीदी का 240 उधार लिख दो, आटा और तेल', 'सुनीता का 240 नहीं नहीं, 250 उधार', 'सुनीता दीदी का 240 उधार और रमेश सोनी ने 500 जमा किए', 'सबसे ज़्यादा बाकी किसका है?', 'रमेश ने 500 जमा किए', 'सुनीता का कितना बाकी है?', 'आज का हिसाब', 'सबको रिमाइंडर भेज दो', 'गलत हो गया'],
     type: 'लिखकर', typeTitle: 'बोल नहीं सकते? लिखिए', typePlaceholder: 'जैसे: सुनीता दीदी का 240 उधार', go: 'आगे',
     keypad: 'हाथ से', credit: 'उधार', payment: 'जमा',
     yes: 'हाँ, लिख दो', no: 'नहीं', sayYesNo: 'बोलिए “हाँ” या “नहीं”', listeningShort: 'सुन रहा हूँ',
@@ -74,6 +74,19 @@ const T = {
     remindSay: (n, total) => n ? `${n} लोगों का कुल ${money(total)} बाकी है। हरा बटन दबाकर WhatsApp पर भेजिए।` : 'किसी का कुछ बाकी नहीं।',
     undoAsk: d => `पिछली एंट्री हटाऊँ? ${d}`, nothingToUndo: 'हटाने के लिए कोई एंट्री नहीं है।',
     notFound: n => `${n} नाम का कोई ग्राहक नहीं मिला।`,
+    corrected: 'सुधारा', fixSay: (from, to) => `ठीक है, ${from} नहीं, ${to}। `,
+    batchTitle: n => `${n} एंट्री लिखनी हैं?`,
+    batchLine: r => r.type === 'credit' ? `${r.name}, ${money(r.amount)} उधार` : `${r.name} ने ${money(r.amount)} जमा किए`,
+    batchReadback: (lines, n) => `${n} एंट्री। ${lines.join('। ')}। सही है?`,
+    batchSaved: n => `${n} एंट्री लिख दीं।`,
+    topTitle: m => (m === 'oldest' ? 'सबसे पुराना बाकी' : 'सबसे ज़्यादा बाकी'),
+    topSay: (m, rows) => {
+      const [a, ...rest] = rows;
+      const since = d => (d <= 0 ? 'आज से' : `${d} दिन से`);
+      const first = m === 'oldest' ? `सबसे पुराना बाकी ${a.name} का है, ${money(a.bal)}, ${since(a.days)}।` : `सबसे ज़्यादा बाकी ${a.name} का है, ${money(a.bal)}।`;
+      return first + (rest.length ? ` उसके बाद ${joinList(rest.map(r => `${r.name}, ${m === 'oldest' ? since(r.days) : money(r.bal)}`), ' और ')}।` : '');
+    },
+    savedIn: s => `${s} सेकंड`,
     entryDesc: (name, e) => `${name}, ${money(e.amount)} ${e.type === 'credit' ? 'उधार' : 'जमा'}`,
     reminderMsg: (name, amt, shop, upi, link) =>
       `नमस्ते ${name}, ${shop} में आपका ${money(amt)} बाकी है।` + (upi ? `\nUPI से भेज सकते हैं: ${upi}\n${link}` : '') + `\nधन्यवाद!`
@@ -87,7 +100,7 @@ const T = {
     holdToTalk: 'दाबून बोला', listening: 'ऐकतोय…', understood: 'समजलं', thinking: 'समजून घेतोय…',
     releaseToSend: 'सोडा, लिहितो', tapToStop: 'बोलून थांबा, किंवा दाबा',
     sayLike: 'असं बोला',
-    examples: ['आशा ताईंच्या नावावर 300 उधार लिहा', 'गणेश पाटील यांनी 500 जमा केले', 'सुनीता ताईंचे किती बाकी आहे?', 'आजचा हिशोब', 'सगळ्यांना आठवण पाठवा', 'चूक झाली'],
+    examples: ['आशा ताईंच्या नावावर 300 उधार लिहा', 'आशा ताई 300, नाही नाही, 350 उधार', 'आशा ताई 300 उधार आणि गणेश पाटील यांनी 500 जमा केले', 'सर्वात जास्त बाकी कोणाचे?', 'गणेश पाटील यांनी 500 जमा केले', 'सुनीता ताईंचे किती बाकी आहे?', 'आजचा हिशोब', 'सगळ्यांना आठवण पाठवा', 'चूक झाली'],
     type: 'लिहून', typeTitle: 'बोलता येत नाही? लिहा', typePlaceholder: 'उदा: आशा ताई 300 उधार', go: 'पुढे',
     keypad: 'हाताने', credit: 'उधार', payment: 'जमा',
     yes: 'हो, लिहा', no: 'नाही', sayYesNo: 'बोला “हो” किंवा “नाही”', listeningShort: 'ऐकतोय',
@@ -131,6 +144,19 @@ const T = {
     remindSay: (n, total) => n ? `${n} लोकांचे एकूण ${money(total)} बाकी आहेत. हिरवं बटण दाबून WhatsApp वर पाठवा.` : 'कोणाचेच काही बाकी नाही.',
     undoAsk: d => `मागची नोंद काढू? ${d}`, nothingToUndo: 'काढायला कोणतीही नोंद नाही.',
     notFound: n => `${n} नावाचा कोणी ग्राहक सापडला नाही.`,
+    corrected: 'दुरुस्त केलं', fixSay: (from, to) => `ठीक, ${from} नाही, ${to}. `,
+    batchTitle: n => `${n} नोंदी लिहायच्या?`,
+    batchLine: r => r.type === 'credit' ? `${r.name}, ${money(r.amount)} उधार` : `${r.name} यांनी ${money(r.amount)} जमा केले`,
+    batchReadback: (lines, n) => `${n} नोंदी. ${lines.join('. ')}. बरोबर आहे?`,
+    batchSaved: n => `${n} नोंदी लिहिल्या.`,
+    topTitle: m => (m === 'oldest' ? 'सर्वात जुने बाकी' : 'सर्वात जास्त बाकी'),
+    topSay: (m, rows) => {
+      const [a, ...rest] = rows;
+      const since = d => (d <= 0 ? 'आजपासून' : `${d} दिवसांपासून`);
+      const first = m === 'oldest' ? `सर्वात जुने बाकी ${a.name} यांचे आहे, ${money(a.bal)}, ${since(a.days)}.` : `सर्वात जास्त बाकी ${a.name} यांचे आहे, ${money(a.bal)}.`;
+      return first + (rest.length ? ` त्यानंतर ${joinList(rest.map(r => `${r.name}, ${m === 'oldest' ? since(r.days) : money(r.bal)}`), ' आणि ')}.` : '');
+    },
+    savedIn: s => `${s} सेकंदात`,
     entryDesc: (name, e) => `${name}, ${money(e.amount)} ${e.type === 'credit' ? 'उधार' : 'जमा'}`,
     reminderMsg: (name, amt, shop, upi, link) =>
       `नमस्कार ${name}, ${shop} येथे तुमचे ${money(amt)} बाकी आहेत.` + (upi ? `\nUPI ने पाठवू शकता: ${upi}\n${link}` : '') + `\nधन्यवाद!`
@@ -144,7 +170,7 @@ const T = {
     holdToTalk: 'Hold to talk', listening: 'Listening…', understood: 'Got it', thinking: 'Working it out…',
     releaseToSend: 'Let go to save', tapToStop: 'Stop talking, or tap',
     sayLike: 'Try saying',
-    examples: ['Sunita didi ka 240 udhaar likh do, atta aur tel', 'Ramesh paid 500', 'How much does Sunita owe?', 'Today’s summary', 'Send reminders to everyone', 'That was wrong'],
+    examples: ['Sunita didi ka 240 udhaar likh do, atta aur tel', 'Sunita 240, no no, 250 credit', 'Sunita didi 240 credit and Ramesh Soni paid 500', 'Who owes the most?', 'Ramesh paid 500', 'How much does Sunita owe?', 'Today’s summary', 'Send reminders to everyone', 'That was wrong'],
     type: 'Type', typeTitle: 'Can’t speak right now? Type it', typePlaceholder: 'e.g. Sunita didi 240 credit', go: 'Go',
     keypad: 'By hand', credit: 'Credit', payment: 'Paid',
     yes: 'Yes, save it', no: 'No', sayYesNo: 'Say “yes” or “no”', listeningShort: 'Listening',
@@ -188,6 +214,19 @@ const T = {
     remindSay: (n, total) => n ? `${n} people owe ${money(total)} in total. Press the green button to send on WhatsApp.` : 'Nobody owes anything.',
     undoAsk: d => `Remove the last entry? ${d}`, nothingToUndo: 'There’s no entry to remove.',
     notFound: n => `I couldn’t find a customer called ${n}.`,
+    corrected: 'Corrected', fixSay: (from, to) => `Got it, not ${from}, ${to}. `,
+    batchTitle: n => `Save these ${n} entries?`,
+    batchLine: r => r.type === 'credit' ? `${r.name}, ${money(r.amount)} on credit` : `${r.name} paid ${money(r.amount)}`,
+    batchReadback: (lines, n) => `${n} entries. ${lines.join('. ')}. Is that right?`,
+    batchSaved: n => `Saved ${n} entries.`,
+    topTitle: m => (m === 'oldest' ? 'Oldest dues' : 'Who owes the most'),
+    topSay: (m, rows) => {
+      const [a, ...rest] = rows;
+      const since = d => (d <= 0 ? 'since today' : `for ${d} ${d === 1 ? 'day' : 'days'}`);
+      const first = m === 'oldest' ? `${a.name} has owed the longest: ${money(a.bal)}, ${since(a.days)}.` : `${a.name} owes the most: ${money(a.bal)}.`;
+      return first + (rest.length ? ` Then ${joinList(rest.map(r => `${r.name}, ${m === 'oldest' ? since(r.days) : money(r.bal)}`), ' and ')}.` : '');
+    },
+    savedIn: s => `${s} s`,
     entryDesc: (name, e) => `${name}, ${money(e.amount)} ${e.type === 'credit' ? 'credit' : 'paid'}`,
     reminderMsg: (name, amt, shop, upi, link) =>
       `Hello ${name}, you have ${money(amt)} due at ${shop}.` + (upi ? `\nYou can pay by UPI: ${upi}\n${link}` : '') + `\nThank you!`
@@ -210,5 +249,6 @@ export function dateLabel(ts, lang, now = Date.now()) {
 /** Text for the speech synthesiser: "₹1,140" read as "1140 रुपये" so every voice says it right. */
 export function speakable(text, lang) {
   const word = lang === 'en' ? 'rupees' : 'रुपये';
-  return String(text).replace(/₹\s?([\d,]+(\.\d+)?)/g, (m, n) => `${n.replace(/,/g, '')} ${word}`).replace(/“|”/g, '');
+  // A comma counts as part of the number only between digits: "₹1,140" but not "₹240, ₹250".
+  return String(text).replace(/₹\s?(\d+(?:,\d+)*(?:\.\d+)?)/g, (m, n) => `${n.replace(/,/g, '')} ${word}`).replace(/“|”/g, '');
 }

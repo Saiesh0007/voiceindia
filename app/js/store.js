@@ -80,7 +80,7 @@ export function todayTotals(now = Date.now()) {
 
 export function addCustomer({ name, latin }, lang) {
   const s = get();
-  const id = 'c' + Date.now().toString(36);
+  const id = 'c' + Date.now().toString(36) + s.customers.length.toString(36); // unique even for two new names saved in the same instant
   const c = { id, name, latin: latin || (isDevanagari(name) ? displayLatin(name) : name), lang: lang || s.lang || 'hi', phone: '', added: true };
   s.customers.push(c);
   persist();

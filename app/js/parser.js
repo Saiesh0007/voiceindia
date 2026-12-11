@@ -72,15 +72,30 @@ const PAYMENT = set(['jama', 'jamaa', 'जमा', 'payment', 'paid', 'pay', 'ch
 const GIVE = set(['diye', 'diya', 'die', 'de', 'dedi', 'dediye', 'दिए', 'दिये', 'दिया', 'दे', 'dile', 'दिले', 'dila', 'दिला', 'gave', 'given']);
 const TAKE = set(['liya', 'liye', 'lie', 'लिया', 'लिए', 'liye', 'gaya', 'ghetle', 'ghetla', 'घेतले', 'घेतला', 'nele', 'नेले', 'uthaya', 'उठाया', 'took', 'bought']);
 const AGENT = set(['ne', 'ने']);
+const GENITIVE = set(['ka', 'ki', 'ke', 'का', 'की', 'के', 'cha', 'chi', 'che', 'chya', 'चा', 'ची', 'चे', 'च्या', 'for']);
 const DATIVE = set(['ko', 'को', 'la', 'ला', 'to']);
 const QUESTION = set(['kitna', 'kitne', 'kitni', 'कितना', 'कितने', 'कितनी', 'kiti', 'किती', 'balance', 'how', 'much', 'hisab', 'hisaab', 'हिसाब',
-  'हिशोब', 'hishob', 'kya', 'क्या', 'batao', 'बताओ', 'बताइए', 'sanga', 'सांगा', 'due', 'owe', 'owes', 'shillak', 'शिल्लक', 'summary']);
+  'हिशोब', 'hishob', 'kya', 'क्या', 'batao', 'बताओ', 'बताइए', 'sanga', 'सांगा', 'due', 'owe', 'owes', 'shillak', 'शिल्लक', 'summary',
+  'kiska', 'kiski', 'kiske', 'kisne', 'kisko', 'kis', 'kaun', 'kon', 'who', 'whose', 'किसका', 'किसकी', 'किसके', 'किसने', 'किसको', 'किस', 'कौन',
+  'कोण', 'कोणाचे', 'कोणाचा', 'कोणाची', 'कोणाकडे', 'konache', 'konacha', 'konakade']);
 const SUMMARY = set(['aaj', 'aj', 'आज', 'today', 'total', 'kul', 'कुल', 'ekun', 'एकूण', 'din', 'दिन', 'sab', 'sabka', 'सबका', 'saglyanche', 'सगळ्यांचे']);
 const REMIND = set(['reminder', 'reminders', 'remind', 'रिमाइंडर', 'रिमाइंडर्स', 'yaad', 'याद', 'message', 'messages', 'मैसेज', 'मेसेज', 'sandesh',
   'संदेश', 'aathavan', 'आठवण', 'whatsapp', 'व्हाट्सएप', 'व्हॉट्सॲप']);
 const UNDO = set(['galat', 'गलत', 'galti', 'गलती', 'undo', 'mitao', 'mita', 'मिटाओ', 'मिटा', 'hatao', 'hata', 'हटाओ', 'हटा', 'cancel', 'कैंसल',
   'chuk', 'chook', 'चूक', 'radd', 'रद्द', 'kadhun', 'काढून', 'delete', 'remove']);
 const TAKE_BACK = set(['lo', 'lelo', 'le', 'लो', 'ले', 'घ्या']);
+// "Who owes the most?" / "Whose due is oldest?"
+const SUPER = set(['sabse', 'सबसे', 'sarvat', 'सर्वात', 'saglyat', 'सगळ्यात', 'most', 'highest', 'biggest', 'largest', 'maximum', 'top']);
+const OLDEST = set(['purana', 'puraana', 'पुराना', 'पुरानी', 'पुराने', 'purani', 'oldest', 'longest', 'juna', 'जुना', 'जुने', 'जुनी', 'der', 'देर']);
+// Mid-sentence self-corrections: "240... nahi nahi, 250"
+const CORRECTION = set(['nahi', 'nahin', 'नहीं', 'नही', 'नाही', 'no', 'nope', 'sorry', 'matlab', 'मतलब', 'balki', 'बल्कि', 'actually',
+  'wait', 'ruko', 'रुको', 'galat', 'गलत', 'mean']);
+// Words that join two separate entries: "Sunita ka 240 AUR Ramesh ne 500"
+const CONNECT = set(['aur', 'और', 'and', 'ani', 'आणि', 'phir', 'fir', 'फिर', 'then']);
+// Fillers people say while thinking; never names.
+const FILLER = set(['yaar', 'yar', 'यार', 'arre', 'arey', 'are', 'अरे', 'umm', 'um', 'uh', 'hmm', 'hm', 'accha', 'acha', 'achha', 'अच्छा',
+  'matlab', 'मतलब', 'sorry', 'सॉरी', 'actually', 'wait', 'minute', 'second', 'i', 'mean', 'jyada', 'zyada', 'ज़्यादा', 'ज्यादा', 'jaast',
+  'जास्त', 'more', 'bada', 'बड़ा', 'se', 'balki', 'बल्कि', 'bas', 'बस', 'toh', 'to', 'तो']);
 
 const YES = set(['haan', 'han', 'haa', 'ha', 'हाँ', 'हां', 'हा', 'ho', 'हो', 'hoy', 'होय', 'yes', 'yeah', 'yep', 'yup', 'sahi', 'सही', 'theek',
   'thik', 'ठीक', 'bilkul', 'बिलकुल', 'बिल्कुल', 'ok', 'okay', 'okey', 'ओके', 'correct', 'right', 'barobar', 'बरोबर', 'chalega', 'चलेगा',
@@ -118,7 +133,8 @@ for (const [id, it] of Object.entries(ITEMS)) for (const w of it.words) ITEM_BY_
 
 const NOT_NAME = (k) => STOP.has(k) || CREDIT.has(k) || PAYMENT.has(k) || GIVE.has(k) || TAKE.has(k) || QUESTION.has(k) ||
   SUMMARY.has(k) || REMIND.has(k) || UNDO.has(k) || CURRENCY.has(k) || UNIT.has(k) || ITEM_BY_KEY.has(k) || YES.has(k) || NO.has(k) ||
-  NUM.has(k) || MULT.has(k) || FRAC.has(k) || JOIN.has(k);
+  NUM.has(k) || MULT.has(k) || FRAC.has(k) || JOIN.has(k) || SUPER.has(k) || OLDEST.has(k) || CORRECTION.has(k) || CONNECT.has(k) ||
+  FILLER.has(k);
 
 // ------------------------------------------------------------------ tokenise
 export function tokenize(text) {
@@ -305,11 +321,8 @@ function extractNewName(tokens, cls, skip) {
 }
 
 // ------------------------------------------------------------------ main parse
-/**
- * Parse one command.
- * @returns {{intent, amount, customer, candidates, newName, items, confidence, transcript, explicit}}
- */
-export function parseCommand(text, customers) {
+/** Parse one plain command: no corrections, one entry. */
+function parseSimple(text, customers) {
   const tokens = tokenize(text);
   const cls = classify(tokens, false);
   const keys = tokens.map(t => t.key);
@@ -347,9 +360,12 @@ export function parseCommand(text, customers) {
   const summary = has(SUMMARY);
   const customer = match.best;
 
-  let intent = 'unknown', explicit = false;
+  let intent = 'unknown', explicit = false, mode;
   if (undo) { intent = 'undo'; explicit = true; }
   else if (remind && amount === null) { intent = 'send_reminders'; explicit = true; }
+  else if (amount === null && has(SUPER) && !customer && match.candidates.length < 2) {
+    intent = 'top_due'; explicit = true; mode = has(OLDEST) ? 'oldest' : 'most';
+  }
   else if (amount === null && (question || (summary && !customer && !match.candidates.length))) {
     if (customer || match.candidates.length > 1) intent = 'check_balance';
     else if (newName && !summary) intent = 'check_balance';
@@ -369,26 +385,152 @@ export function parseCommand(text, customers) {
   else if (newName) confidence += 0.05;
   if (intent === 'unknown') confidence = Math.min(confidence, 0.3);
 
-  return {
+  const out = {
     intent,
     amount,
     customer: customer || null,
     candidates: customer ? [] : match.candidates,
-    newName: customer || match.candidates.length ? null : newName,
+    newName: customer || match.candidates.length || intent === 'top_due' ? null : newName,
     items,
     confidence: Math.min(1, Math.round(confidence * 100) / 100),
     explicit,
+    fixes: [],
+    transcript: String(text || '').trim()
+  };
+  if (mode) out.mode = mode;
+  // With no verb, "Vikas ne 300" leans to payment and "Fatima ka 80" to credit.
+  // Used only inside a multi-entry sentence, where the clause is short.
+  if (has(AGENT)) out.hint = 'add_payment';
+  else if (has(GENITIVE) || has(DATIVE)) out.hint = 'add_credit';
+  return out;
+}
+
+const ENTRY = new Set(['add_credit', 'add_payment']);
+const hasPerson = p => !!(p.customer || p.candidates.length > 1 || p.newName);
+const samePerson = (a, b) => (a.customer && b.customer ? a.customer.id === b.customer.id
+  : a.newName && b.newName ? key(a.newName.latin) === key(b.newName.latin)
+  : a.candidates.length > 1 && b.candidates.length > 1 ? a.candidates[0].id === b.candidates[0].id : false);
+
+/**
+ * Handle a correction said mid-sentence: "Sunita ka 240... nahi nahi, 250",
+ * "Sunita nahi, Asha tai ka 300", "udhaar nahi, jama". What comes after the
+ * last "nahi" replaces what it names (amount, person, credit/payment, items);
+ * everything else is kept from before it.
+ */
+function parseCorrected(text, customers) {
+  const tokens = tokenize(text);
+  // last run of correction words that has something on both sides
+  let end = -1;
+  for (let i = tokens.length - 2; i > 0; i--) if (CORRECTION.has(tokens[i].key)) { end = i; break; }
+  if (end < 0) return parseSimple(text, customers);
+  let start = end;
+  while (start > 0 && (CORRECTION.has(tokens[start - 1].key) || FILLER.has(tokens[start - 1].key))) start--;
+  if (start === 0) return parseSimple(text, customers);
+  const join = arr => arr.map(t => t.raw).join(' ');
+  const A = parseCorrected(join(tokens.slice(0, start)), customers);
+  const B = parseSimple(join(tokens.slice(end + 1)), customers);
+  const bEntry = B.explicit && ENTRY.has(B.intent);
+  if (!(B.amount !== null || hasPerson(B) || bEntry || B.items.length)) return parseSimple(text, customers);
+
+  const amount = B.amount !== null ? B.amount : A.amount;
+  const who = hasPerson(B) ? B : A;
+  const items = B.items.length ? B.items : A.items;
+  const pick = [B, A].find(x => x.explicit);
+  let intent = pick ? pick.intent : amount !== null ? 'add_credit' : B.intent !== 'unknown' ? B.intent : A.intent;
+  if (amount !== null && !ENTRY.has(intent) && intent !== 'undo') intent = A.explicit && ENTRY.has(A.intent) ? A.intent : 'add_credit';
+
+  const fixes = A.fixes.filter(f => !(f.what === 'amount' && B.amount !== null) && !(f.what === 'person' && hasPerson(B)));
+  if (A.amount !== null && B.amount !== null && A.amount !== B.amount) fixes.push({ what: 'amount', from: A.amount });
+  if (hasPerson(A) && hasPerson(B) && !samePerson(A, B)) fixes.push({ what: 'person', from: A.customer || A.newName || A.candidates[0] });
+  if (A.explicit && bEntry && ENTRY.has(A.intent) && A.intent !== B.intent) fixes.push({ what: 'type', from: A.intent });
+
+  let confidence = 0.3 + (pick ? 0.3 : 0) + (amount !== null ? 0.2 : 0) + (who.customer ? 0.2 : who.newName ? 0.05 : 0);
+  if (intent === 'unknown') confidence = Math.min(confidence, 0.3);
+  return {
+    intent,
+    amount,
+    customer: who.customer,
+    candidates: who.candidates,
+    newName: who.newName,
+    items,
+    confidence: Math.min(1, Math.round(confidence * 100) / 100),
+    explicit: !!pick,
+    fixes,
+    hint: B.hint || A.hint,
     transcript: String(text || '').trim()
   };
 }
 
+/**
+ * Split one breath into several entries:
+ * "Sunita ka 240 udhaar, Ramesh Soni ne 500 diye, aur Fatima ka 80".
+ * Splits at commas and at "aur / and / phir", then glues back any piece that
+ * names no person ("aata aur tel", "two hundred and forty", "nahi nahi, 250").
+ * Returns null unless every piece is a complete entry.
+ */
+function splitEntries(text, customers) {
+  const clean = String(text || '').replace(/(\d)[,.](?=\d)/g, (m, d) => (m[1] === '.' ? m : d));
+  const pieces = [];
+  for (const part of clean.split(/[,;।\n]|\.(?!\d)/)) {
+    let cur = [];
+    for (const t of tokenize(part)) {
+      if (CONNECT.has(t.key) && cur.length) { pieces.push(cur); cur = []; }
+      cur.push(t);
+    }
+    if (cur.length) pieces.push(cur);
+  }
+  if (pieces.length < 2) return null;
+  const firstReal = toks => toks.find(t => !CONNECT.has(t.key) && !FILLER.has(t.key));
+  const groups = [];
+  for (const toks of pieces) {
+    const prev = groups[groups.length - 1];
+    const head = firstReal(toks);
+    const startsFix = head && CORRECTION.has(head.key);
+    const prevEndsFix = prev && CORRECTION.has(prev[prev.length - 1].key);
+    const person = hasPerson(parseSimple(toks.map(t => t.raw).join(' '), customers));
+    if (!prev || (person && !startsFix && !prevEndsFix)) groups.push(toks.slice());
+    else prev.push(...toks);
+  }
+  if (groups.length < 2) return null;
+  const entries = [];
+  for (const g of groups) {
+    const body = g[0] && CONNECT.has(g[0].key) ? g.slice(1) : g;
+    const p = parseCorrected(body.map(t => t.raw).join(' '), customers);
+    if (!ENTRY.has(p.intent) || p.amount === null || !hasPerson(p)) return null;
+    // A clause with no verb: "aur Vikas ne 300" is paid, "aur Fatima ka 80" is
+    // credit, and anything else carries on the verb of the clause before it.
+    if (!p.explicit) p.intent = p.hint || (entries.length ? entries[entries.length - 1].intent : p.intent);
+    entries.push(p);
+  }
+  return entries;
+}
+
+/**
+ * Parse one command: one entry, several entries ("multi"), or a question.
+ * @returns {{intent, amount, customer, candidates, newName, items, confidence, transcript, explicit, fixes, entries?, mode?}}
+ */
+export function parseCommand(text, customers) {
+  const entries = splitEntries(text, customers);
+  if (entries) {
+    return {
+      intent: 'multi', entries,
+      amount: null, customer: null, candidates: [], newName: null, items: [], fixes: [],
+      confidence: Math.min(...entries.map(e => e.confidence)),
+      explicit: true,
+      transcript: String(text || '').trim()
+    };
+  }
+  return parseCorrected(text, customers);
+}
+
 /** Pick the best parse among recogniser alternatives (N-best list). */
 export function parseBest(alternatives, customers) {
-  const rank = { add_credit: 3, add_payment: 3, check_balance: 2, daily_summary: 2, send_reminders: 2, undo: 2, unknown: 0 };
+  const rank = { multi: 4, add_credit: 3, add_payment: 3, check_balance: 2, daily_summary: 2, top_due: 2, send_reminders: 2, undo: 2, unknown: 0 };
   let best = null, bestScore = -1;
   alternatives.filter(Boolean).forEach((t, i) => {
     const p = parseCommand(t, customers);
-    const complete = (p.intent === 'add_credit' || p.intent === 'add_payment') ? (p.amount !== null) + !!(p.customer || p.newName) : 0;
+    const complete = (p.intent === 'add_credit' || p.intent === 'add_payment') ? (p.amount !== null) + !!(p.customer || p.newName)
+      : p.intent === 'multi' ? 2 * p.entries.length : 0;
     const score = rank[p.intent] + complete * 0.5 + p.confidence - i * 0.05;
     if (score > bestScore) { best = p; bestScore = score; }
   });

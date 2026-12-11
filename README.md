@@ -34,6 +34,7 @@ Without Docker, any static server works: `cd app && python -m http.server 8080`.
 | Skip the language screen | add `?lang=hi`, `?lang=mr` or `?lang=en` |
 | Talk on a laptop | hold the **Space** bar, or hold the mic button |
 | Try it without a mic | tap **लिखकर / Type** and use the example sentences |
+| Time an entry (for a live race) | add `?timer`: a stopwatch runs from the mic press to the saved entry |
 
 > **Browser support.** Voice uses the browser's built-in Web Speech API: Chrome, Edge and Safari support it, Firefox doesn't. In Chrome, speech recognition is done by the browser vendor's speech service, so it needs internet. **The ledger itself works offline**, and typing or hand entry works in every browser.
 
@@ -50,6 +51,10 @@ Other things you can say:
 |---|---|
 | रमेश ने 500 जमा किए | Two customers are called Ramesh, so it asks **"कौन से रमेश?"** Answer "एक", "दो" or "दूधवाले" |
 | विकास का उधार लिख दो | No amount was heard, so it asks only **"कितने रुपये?"** |
+| सुनीता दीदी का 240, नहीं नहीं, 250 उधार | Fixes itself mid-sentence: saves ₹250, shows ~~₹240~~ → ₹250 and says *"ठीक है, ₹240 नहीं, ₹250"* |
+| सुनीता नहीं, आशा ताई का 300 · रमेश सोनी का 500 उधार नहीं, जमा | The same works for the person, for credit vs payment, and for items (*"आटा नहीं, चावल"*) |
+| सुनीता दीदी का 240 उधार और रमेश सोनी ने 500 जमा किए, और फ़ातिमा बी का 80 | Several entries in one breath: one card lists all three with balances, one "हाँ" saves them, one Undo removes them |
+| सबसे ज़्यादा बाकी किसका है? · सबसे पुराना बाकी किसका है? | Says who owes the most (or longest), shows the top three and offers a WhatsApp reminder |
 | *(during read-back)* नहीं, 350 | Corrects the amount and reads it back again |
 | मोहन जी का 24000 उधार | A large or unusual amount gets a second "पक्का?" check |
 | सुनीता का कितना बाकी है? | Opens her ledger and says the balance and how many days it's been due |
@@ -73,6 +78,8 @@ Other things you can say:
 | **Two people, same name** | Asks which one, with numbers to answer by voice |
 | **Big misheard amounts** | Above ₹5,000, or 10× the customer's usual amount, it confirms twice |
 | **Still not understood** | After two misses it offers typing or hand entry. The shopkeeper is never stuck |
+| **Self-corrections** ("240… नहीं नहीं, 250") | What comes after the last "नहीं / sorry / matlab" replaces only what it names (amount, person, credit/payment or items); the rest is kept. A "नहीं" with nothing after it changes nothing |
+| **Several entries at once** | Splits at commas and "और / and / आणि / फिर", then glues back any piece with no person in it, so "आटा और तेल" and "two hundred and forty" stay whole. Only splits when every piece is a full entry |
 | **Disputes later** | Every entry keeps what was said, the time and how it was entered |
 
 ## How it works
@@ -107,7 +114,7 @@ Everything runs in the browser. There is **no backend and no AI API**, so it cos
 node --test tests/parser.test.mjs
 ```
 
-There are 21 tests covering Hindi, Marathi, Hinglish and English sentences: number words, two customers with the same name, quantities vs amounts, payment vs credit, yes/no replies and the demo data. CI also builds the Docker image and checks that it serves the app.
+There are 29 tests covering Hindi, Marathi, Hinglish and English sentences: number words, two customers with the same name, quantities vs amounts, payment vs credit, self-corrections, several entries in one sentence, "who owes the most", yes/no replies and the demo data. CI also builds the Docker image and checks that it serves the app.
 
 ## Project layout
 

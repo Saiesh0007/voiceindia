@@ -163,3 +163,87 @@ test('demo data matches the Figma screens', () => {
   assert.equal(bal('c2'), 900);
   assert.equal(s.customers.reduce((a, c) => a + bal(c.id), 0), 6260);
 });
+
+// ------------------------------------------------------------------ finale: how people really talk
+
+test('self-correction mid-sentence: the amount', () => {
+  let r = expectEntry('Sunita didi ka 240 nahi nahi 250 likh do', { intent: 'add_credit', amount: 250, who: 'Sunita didi' });
+  assert.deepEqual(r.fixes.map(f => [f.what, f.from]), [['amount', 240]]);
+  expectEntry('सुनीता दीदी का 240, नहीं नहीं, 250 उधार', { intent: 'add_credit', amount: 250, who: 'Sunita didi' });
+  expectEntry('Sunita ka 240 sorry 250', { intent: 'add_credit', amount: 250, who: 'Sunita didi' });
+  expectEntry('Sunita ka 240 arre nahi yaar 250', { intent: 'add_credit', amount: 250, who: 'Sunita didi' });
+  expectEntry('Ramesh Soni ne 500 diye nahi 600', { intent: 'add_payment', amount: 600, who: 'Ramesh Soni' });
+  r = expectEntry('Mohan ji ka 240 nahi 250 nahi 260', { intent: 'add_credit', amount: 260, who: 'Mohan ji' });
+  assert.deepEqual(r.fixes.map(f => [f.what, f.from]), [['amount', 250]]);
+});
+
+test('self-correction: the person, the type, the items', () => {
+  let r = expectEntry('Sunita nahi, Asha tai ka 300', { intent: 'add_credit', amount: 300, who: 'Asha tai' });
+  assert.equal(r.fixes[0].what, 'person');
+  assert.equal(r.fixes[0].from.latin, 'Sunita didi');
+  expectEntry('सुनीता नहीं आशा ताई का 300 उधार', { intent: 'add_credit', amount: 300, who: 'Asha tai' });
+  expectEntry('Sunita ka 240, nahi, Asha tai ka 240', { intent: 'add_credit', amount: 240, who: 'Asha tai' });
+  r = expectEntry('Ramesh Soni ka 500 udhaar nahi jama', { intent: 'add_payment', amount: 500, who: 'Ramesh Soni' });
+  assert.deepEqual(r.fixes.map(f => [f.what, f.from]), [['type', 'add_credit']]);
+  expectEntry('Sunita ka 240 likh do aata nahi chawal', { intent: 'add_credit', amount: 240, who: 'Sunita didi', items: ['rice'] });
+});
+
+test('"nahi" that is not a correction changes nothing', () => {
+  const r = expectEntry('Sunita ka 240 likh do, nahi?', { intent: 'add_credit', amount: 240, who: 'Sunita didi' });
+  assert.deepEqual(r.fixes, []);
+  expectEntry('गलत हो गया', { intent: 'undo' });
+  assert.equal(parseYesNo('सही नहीं है'), 'no');
+});
+
+test('several entries in one breath', () => {
+  const r = p('Sunita didi ka 240 udhaar, Ramesh Soni ne 500 diye, aur Fatima ka 80');
+  assert.equal(r.intent, 'multi');
+  assert.deepEqual(r.entries.map(e => [e.intent, e.amount, e.customer.latin]),
+    [['add_credit', 240, 'Sunita didi'], ['add_payment', 500, 'Ramesh Soni'], ['add_credit', 80, 'Fatima bi']]);
+  const hi = p('सुनीता दीदी का 240 उधार और रमेश सोनी ने 500 जमा किए');
+  assert.deepEqual(hi.entries.map(e => [e.intent, e.amount, e.customer.latin]),
+    [['add_credit', 240, 'Sunita didi'], ['add_payment', 500, 'Ramesh Soni']]);
+  const mr = p('आशा ताईंच्या नावावर 300 उधार आणि गणेश पाटील यांनी 500 जमा केले');
+  assert.deepEqual(mr.entries.map(e => [e.intent, e.amount, e.customer.latin]),
+    [['add_credit', 300, 'Asha tai'], ['add_payment', 500, 'Ganesh Patil']]);
+  const same = p('Vikas ko 300 ka saman diya aur Vikas ne 200 diye');
+  assert.deepEqual(same.entries.map(e => [e.intent, e.amount]), [['add_credit', 300], ['add_payment', 200]]);
+  const carry = p('Ramesh Soni ne 500 jama kiye aur Vikas ne 300');
+  assert.deepEqual(carry.entries.map(e => e.intent), ['add_payment', 'add_payment']);
+});
+
+test('several entries: corrections, new names and ambiguous names inside', () => {
+  const r = p('Sunita ka 240 aur Mohan ji ka 340, nahi nahi, 350');
+  assert.deepEqual(r.entries.map(e => [e.amount, e.customer.latin]), [[240, 'Sunita didi'], [350, 'Mohan ji']]);
+  const n = p('Sunita ka 240 aur Kavita ka 300');
+  assert.equal(n.entries[1].newName.latin, 'Kavita');
+  const a = p('Ramesh ne 500 diye aur Vikas ka 100');
+  assert.equal(a.entries[0].candidates.length, 2);
+  assert.equal(a.entries[1].intent, 'add_credit');
+  const big = p('Mohan ji ka 1,140 aur Vikas ka 2.5 hazaar');
+  assert.deepEqual(big.entries.map(e => e.amount), [1140, 2500]);
+});
+
+test('"and" inside one entry does not split it', () => {
+  expectEntry('Sunita didi ka 240 udhaar likh do aata aur tel', { intent: 'add_credit', amount: 240, who: 'Sunita didi', items: ['atta', 'oil'] });
+  expectEntry('Fatima two hundred and forty credit', { intent: 'add_credit', amount: 240, who: 'Fatima bi' });
+  expectEntry('Mohan ji do kilo chawal 120 rupaye', { intent: 'add_credit', amount: 120, who: 'Mohan ji', items: ['rice'] });
+  assert.notEqual(p('Sunita ka 240 aur Asha tai ka').intent, 'multi');
+});
+
+test('asking the ledger: who owes the most, oldest due', () => {
+  for (const q of ['sabse zyada kiska baaki hai', 'सबसे ज़्यादा बाकी किसका है', 'who owes the most', 'सर्वात जास्त बाकी कोणाचे']) {
+    const r = p(q);
+    assert.equal(r.intent, 'top_due', q);
+    assert.equal(r.mode, 'most', q);
+    assert.equal(r.newName, null, q);
+  }
+  assert.equal(p('sabse purana udhaar kiska hai').mode, 'oldest');
+  assert.equal(p('सबसे पुराना बाकी किसका है').mode, 'oldest');
+  expectEntry('Sunita ka kitna baaki hai', { intent: 'check_balance', who: 'Sunita didi' });
+});
+
+test('N-best prefers the alternative that heard every entry', () => {
+  const r = parseBest(['Sunita ka 240 aur', 'Sunita ka 240 aur Asha tai ka 300'], C);
+  assert.equal(r.intent, 'multi');
+});

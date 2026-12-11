@@ -79,8 +79,12 @@ function render() {
   app.className = 'app' + (ui.view === 'reminders' ? ' no-dock' : '');
   app.innerHTML = html + dock;
   if (ui.flash) {
-    const el = app.querySelector(`[data-flash="${ui.flash}"]`);
-    if (el) { el.classList.add('flash'); el.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); }
+    [].concat(ui.flash).forEach((f, i) => {
+      const el = app.querySelector(`[data-flash="${f}"]`);
+      if (!el) return;
+      el.classList.add('flash');
+      if (i === 0) el.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+    });
     ui.flash = null;
   }
 }
@@ -259,15 +263,54 @@ function setTranscript(text) {
   el.classList.remove('placeholder');
   el.textContent = '“' + text + '”';
 }
+const chipName = p => (p.customer ? nm(p.customer) : p.newName ? (lang() === 'en' ? p.newName.latin : p.newName.name) : p.candidates.length ? firstWord(p.candidates[0]) : '');
 function showChips(p) {
   const el = $('#l-chips');
   if (!el) return;
   const chips = [];
+  if (p.intent === 'multi') {
+    p.entries.forEach(e => chips.push([chipName(e), money(e.amount), e.intent === 'add_payment' ? '#BFE3CF' : '#FFB4A8']));
+    el.innerHTML = chips.map(([k, v, c], i) => `<span class="chip" style="animation-delay:${i * 90}ms"><small>${esc(k)}</small><strong style="color:${c}">${esc(v)}</strong></span>`).join('');
+    return;
+  }
   const who = p.customer ? nm(p.customer) : p.newName ? (lang() === 'en' ? p.newName.latin : p.newName.name) : p.candidates.length ? firstWord(p.candidates[0]) : null;
   if (who) chips.push([L.customer, who, '#fff']);
   if (p.amount !== null) chips.push([L.amount, money(p.amount), p.intent === 'add_payment' ? '#BFE3CF' : '#FFB4A8']);
   if (p.intent === 'add_credit' || p.intent === 'add_payment') chips.push(['', p.intent === 'add_credit' ? L.credit : L.payment, '#fff']);
   el.innerHTML = chips.map(([k, v, c], i) => `<span class="chip" style="animation-delay:${i * 90}ms">${k ? `<small>${esc(k)}</small>` : ''}<strong style="color:${c}">${esc(v)}</strong></span>`).join('');
+}
+
+// ---------------------------------------------------------------- stopwatch (?timer)
+// For a live race on stage: runs from the mic press to the saved entry.
+const race = { on: new URLSearchParams(location.search).has('timer'), t0: 0, tick: null };
+function raceEl() {
+  let el = document.getElementById('race');
+  if (!el) {
+    el = document.createElement('div'); el.id = 'race'; el.className = 'race'; el.setAttribute('aria-hidden', 'true');
+    document.body.appendChild(el); document.body.classList.add('has-race');
+  }
+  return el;
+}
+function raceStart() {
+  if (!race.on) return;
+  clearInterval(race.tick);
+  race.t0 = Date.now();
+  const el = raceEl();
+  el.classList.remove('done');
+  const show = () => { el.textContent = ((Date.now() - race.t0) / 1000).toFixed(1) + 's'; };
+  show();
+  race.tick = setInterval(show, 100);
+}
+/** Stop the stopwatch; returns the seconds (one decimal) when it finished an entry. */
+function raceStop(saved) {
+  if (!race.on || !race.t0) return null;
+  clearInterval(race.tick);
+  const secs = ((Date.now() - race.t0) / 1000).toFixed(1);
+  race.t0 = 0;
+  const el = raceEl();
+  el.textContent = saved ? secs + 's' : '—';
+  el.classList.toggle('done', !!saved);
+  return saved ? secs : null;
 }
 
 // ---------------------------------------------------------------- main command
@@ -278,6 +321,7 @@ async function startCommand() {
   V.stopSpeaking();
   closeSheet(true);
   const my = ++flow.token;
+  raceStart();
   showListen();
   const res = await V.listen(lang(), {
     onInterim: setTranscript,
@@ -306,22 +350,31 @@ function listenError(err) {
 
 function cancelListening() { flow.token++; V.stopListening(true); }
 
+const toPending = (p, via) => ({
+  type: p.intent === 'add_credit' ? 'credit' : 'payment',
+  cid: p.customer ? p.customer.id : null,
+  candidates: p.candidates || [],
+  newName: p.newName,
+  amount: p.amount,
+  items: p.items,
+  transcript: p.transcript,
+  fixes: p.fixes || [],
+  via
+});
+
 function handleParsed(p, via) {
+  flow.batch = null;
   switch (p.intent) {
     case 'add_credit':
     case 'add_payment':
       flow.failures = 0;
-      flow.pending = {
-        type: p.intent === 'add_credit' ? 'credit' : 'payment',
-        cid: p.customer ? p.customer.id : null,
-        candidates: p.candidates || [],
-        newName: p.newName,
-        amount: p.amount,
-        items: p.items,
-        transcript: p.transcript,
-        via
-      };
+      flow.pending = toPending(p, via);
       return proceed();
+    case 'multi':
+      flow.failures = 0;
+      flow.batch = { list: p.entries.map(e => ({ ...toPending(e, via), inBatch: true })), transcript: p.transcript, via };
+      return resolveBatch();
+    case 'top_due': flow.failures = 0; return showTop(p.mode);
     case 'check_balance':
       flow.failures = 0;
       if (p.customer) return showBalance(p.customer);
@@ -348,6 +401,7 @@ function handleParsed(p, via) {
 function proceed() {
   const p = flow.pending;
   if (!p) return;
+  if (p.inBatch) return resolveBatch();
   if (!p.cid && !p.newName) return p.candidates && p.candidates.length > 1 ? askChoice() : askName();
   if (p.amount === null || p.amount === undefined) return askAmount();
   return showConfirm();
@@ -379,7 +433,7 @@ function closeSheet(keepPending) {
   const root = $('#sheet-root');
   if (!root.querySelector('.sheet')) return;
   cancelListening();
-  if (!keepPending) flow.pending = null;
+  if (!keepPending) { flow.pending = null; flow.batch = null; }
   flow.sheet = null;
   root.querySelector('.scrim').classList.remove('on');
   root.querySelector('.sheet').classList.remove('on');
@@ -526,6 +580,7 @@ function showConfirm() {
   const after = before + (p.type === 'credit' ? p.amount : -p.amount);
   const items = p.items.map(L.item);
   const stageBig = p.bigAsked && !p.bigOk;
+  const fix = fixLine(p, name);
   openSheet(`<div class="confirm ${p.type}">
       <p class="eyebrow">${esc(p.type === 'credit' ? L.confirmCredit : L.confirmPayment)}</p>
       <h2 class="sr-only">${esc(p.type === 'credit' ? L.confirmCredit : L.confirmPayment)}</h2>
@@ -534,6 +589,7 @@ function showConfirm() {
       <div class="amount"><strong class="num">${money(p.amount)}</strong><span class="pill ${p.type}">${esc(p.type === 'credit' ? L.credit : L.payment)}</span></div>
       ${items.length ? `<div class="items">${items.map(i => `<span>${esc(i)}</span>`).join('')}</div>` : ''}
       <div class="bal-line"><span>${esc(L.balance)}</span><span class="num">${money(before)} → <b>${money(after)}</b></span></div>
+      ${fix ? `<p class="fixed">${icon('check', 16, 2.6)}<span>${esc(L.corrected)}: <s>${esc(fix.from)}</s> → <b>${esc(fix.to)}</b></span></p>` : ''}
       ${p.transcript && p.via !== 'hand' ? `<p class="said">${esc(L.youSaid)}: <q>${esc(p.transcript)}</q></p>` : ''}
       ${stageBig ? `<div class="warn">${icon('alert', 22)}<span>${esc(L.big(money(p.amount)))}</span></div>` : ''}
       ${earHTML(L.sayYesNo)}
@@ -548,13 +604,30 @@ function showConfirm() {
     const first = alts[0];
     const yn = parseYesNo(first) || alts.map(parseYesNo).find(Boolean) || null;
     const corrected = parseAmount(first);
-    if (yn === 'no' && corrected) { p.amount = corrected; p.bigAsked = false; p.bigOk = false; return showConfirm(); }
+    if (yn === 'no' && corrected) { p.amount = corrected; p.fixes = []; p.bigAsked = false; p.bigOk = false; return showConfirm(); }
     if (yn === 'yes') return confirmYes();
     if (yn === 'no') return confirmNo();
     if (++retry.n < 2) sayThenListen(L.sayYesNo, handler, L.sayYesNo);
   };
-  const line = stageBig ? L.big(money(p.amount)) : L.readback({ type: p.type, name, amount: p.amount, items, isNew: !c });
+  let line = stageBig ? L.big(money(p.amount)) : L.readback({ type: p.type, name, amount: p.amount, items, isNew: !c });
+  // Say the correction back once: "ठीक है, ₹240 नहीं, ₹250।"
+  if (fix && !stageBig && !p.fixSaid) { line = L.fixSay(fix.from, fix.to) + line; p.fixSaid = true; }
   sayThenListen(line, handler, L.sayYesNo);
+}
+
+/** The one correction worth showing: amount first, then person, then credit/payment. */
+function fixLine(p, name) {
+  for (const f of p.fixes || []) {
+    if (f.what === 'amount' && f.from !== p.amount) return { from: money(f.from), to: money(p.amount) };
+    if (f.what === 'person' && f.from && f.from.id !== p.cid) {
+      const from = f.from.id ? nm(f.from) : (lang() === 'en' ? f.from.latin : f.from.name);
+      if (from && from !== name) return { from, to: name };
+    }
+    if (f.what === 'type' && f.from !== (p.type === 'credit' ? 'add_credit' : 'add_payment')) {
+      return { from: f.from === 'add_credit' ? L.credit : L.payment, to: p.type === 'credit' ? L.credit : L.payment };
+    }
+  }
+  return null;
 }
 
 function confirmYes() {
@@ -567,6 +640,7 @@ function confirmYes() {
   commit();
 }
 function confirmNo() {
+  raceStop(false);
   closeSheet();
   toast(L.cancelled, 'warn');
   say(L.cancelled);
@@ -581,10 +655,117 @@ function commit() {
   V.chime('ok'); V.vibrate(35);
   const bal = S.balance(c.id);
   const msg = L.saved({ type: e.type, name: nm(c) }, bal);
+  const secs = raceStop(true);
   ui.view = 'customer'; ui.cid = c.id; ui.flash = 'e-' + e.id;
   render(); window.scrollTo({ top: 0 });
-  toast(msg, 'ok', { undo: e.id });
+  toast(secs ? `${msg} · ${L.savedIn(secs)}` : msg, 'ok', { undo: e.id });
   say(msg);
+}
+
+// ---- several entries in one sentence
+/** Settle any "which Ramesh?" first, then show one read-back for all entries. */
+function resolveBatch() {
+  const b = flow.batch;
+  if (!b) return;
+  const open = b.list.find(x => !x.cid && !x.newName);
+  if (open) { flow.pending = open; return askChoice(); }
+  flow.pending = { purpose: 'batch', via: b.via };
+  showBatchConfirm();
+}
+
+function batchRows() {
+  const run = {};
+  return flow.batch.list.map(x => {
+    const c = x.cid ? S.customer(x.cid) : null;
+    const name = c ? nm(c) : (lang() === 'en' ? x.newName.latin : x.newName.name);
+    const k = c ? c.id : 'new:' + x.newName.latin.toLowerCase();
+    const before = k in run ? run[k] : c ? S.balance(c.id) : 0;
+    const after = before + (x.type === 'credit' ? x.amount : -x.amount);
+    run[k] = after;
+    return { x, c, name, before, after, fix: fixLine(x, name) };
+  });
+}
+
+function showBatchConfirm() {
+  const b = flow.batch, p = flow.pending;
+  const rows = batchRows();
+  const anyBig = b.list.some(isBig);
+  const stageBig = p.bigAsked && !p.bigOk;
+  const big = b.list.filter(isBig).map(x => money(x.amount)).join(', ');
+  const html = rows.map(({ x, c, name, before, after, fix }) => {
+    const meta = [x.items.map(L.item).join(', '), `${L.balance} ${money(before)} → ${money(after)}`].filter(Boolean).join(' · ');
+    return `<li class="batch-row ${x.type}">
+      ${c ? avatar(c) : `<span class="avatar new" aria-hidden="true">${esc(initial(name))}</span>`}
+      <span class="info"><span class="name">${esc(name)}${c ? '' : ` <span class="badge">${esc(L.newCustomer)}</span>`}</span>
+        <span class="meta num">${esc(meta)}</span>
+        ${fix ? `<span class="meta fixed-inline">${esc(L.corrected)}: <s>${esc(fix.from)}</s> → ${esc(fix.to)}</span>` : ''}</span>
+      <span class="right"><strong class="amt num ${x.type}">${x.type === 'credit' ? '+' : '−'}${money(x.amount)}</strong><span class="pill ${x.type}">${esc(x.type === 'credit' ? L.credit : L.payment)}</span></span>
+    </li>`;
+  }).join('');
+  openSheet(`<h2>${esc(L.batchTitle(rows.length))}</h2>
+    <ul class="batch">${html}</ul>
+    ${b.transcript && b.via !== 'hand' ? `<p class="said">${esc(L.youSaid)}: <q>${esc(b.transcript)}</q></p>` : ''}
+    ${stageBig ? `<div class="warn">${icon('alert', 22)}<span>${esc(L.big(big))}</span></div>` : ''}
+    ${earHTML(L.sayYesNo)}
+    <div class="actions"><button class="btn secondary" data-act="confirm-no">${icon('close', 24, 2.4)}${esc(L.no)}</button>
+      <button class="btn success" data-act="batch-yes">${icon('check', 26, 2.6)}${esc(stageBig ? L.sureYes : L.yes)}</button></div>`, 'batch');
+  const retry = { n: 0 };
+  const handler = (alts) => {
+    const yn = parseYesNo(alts[0]) || alts.map(parseYesNo).find(Boolean) || null;
+    if (yn === 'yes') return batchYes();
+    if (yn === 'no') return confirmNo();
+    if (++retry.n < 2) sayThenListen(L.sayYesNo, handler, L.sayYesNo);
+  };
+  const line = stageBig ? L.big(big)
+    : L.batchReadback(rows.map(r => L.batchLine({ type: r.x.type, name: r.name, amount: r.x.amount })), rows.length);
+  if (!anyBig) p.bigOk = true;
+  sayThenListen(line, handler, L.sayYesNo);
+}
+
+function batchYes() {
+  const p = flow.pending;
+  if (!p || p.purpose !== 'batch' || !flow.batch) return;
+  if (!p.bigOk) {
+    if (!p.bigAsked) { p.bigAsked = true; return showBatchConfirm(); }
+    p.bigOk = true;
+  }
+  commitBatch();
+}
+
+function commitBatch() {
+  const list = flow.batch.list;
+  const made = new Map();
+  const saved = list.map(x => {
+    let c = x.cid ? S.customer(x.cid) : null;
+    if (!c) {
+      const k = x.newName.latin.toLowerCase();
+      c = made.get(k) || S.addCustomer(x.newName, lang());
+      made.set(k, c);
+    }
+    return S.addEntry({ cid: c.id, type: x.type, amount: x.amount, items: x.items, via: x.via, transcript: flow.batch.transcript });
+  });
+  closeSheet();
+  V.chime('ok'); V.vibrate(35);
+  const msg = L.batchSaved(saved.length);
+  const secs = raceStop(true);
+  ui.view = 'home'; ui.flash = [...new Set(saved.map(e => 'c-' + e.cid))];
+  render(); window.scrollTo({ top: 0 });
+  toast(secs ? `${msg} · ${L.savedIn(secs)}` : msg, 'ok', { undo: saved.map(e => e.id).join(',') });
+  say(msg);
+}
+
+// ---- who owes the most / the longest
+function showTop(mode) {
+  let due = S.dueList(); // longest-due first
+  if (mode !== 'oldest') due = due.slice().sort((a, b) => b.bal - a.bal);
+  if (!due.length) { toast(L.noDue, 'warn'); return say(L.noDue); }
+  const top = due.slice(0, 3);
+  const opts = top.map((x, i) => `<button class="option" data-act="open" data-id="${x.c.id}"><span class="no">${i + 1}</span>
+      <span class="info"><span class="name">${esc(nm(x.c))}</span><span class="meta">${esc(L.since(x.days || 0))}</span></span><span class="amt num">${money(x.bal)}</span></button>`).join('');
+  openSheet(`<h2>${esc(L.topTitle(mode))}</h2>
+    <div class="options">${opts}</div>
+    <div class="actions one"><button class="btn whatsapp full" data-act="remind-one" data-id="${top[0].c.id}">${icon('send', 22)}${esc(L.remindSingle)} · ${esc(firstWord(top[0].c))}</button></div>`, 'top');
+  say(L.topSay(mode, top.map(x => ({ name: nm(x.c), bal: x.bal, days: x.days || 0 }))));
 }
 
 // ---- undo the last entry
@@ -616,6 +797,22 @@ function undoEntry(id) {
   render();
   toast(L.undone(desc), 'warn');
   say(L.undone(desc));
+}
+function undoEntries(ids) {
+  if (ids.length === 1) return undoEntry(ids[0]);
+  const descs = [];
+  for (const id of ids) {
+    const e = S.get().entries.find(x => x.id === id);
+    if (!e) continue;
+    descs.push(L.entryDesc(nm(S.customer(e.cid)), e));
+    S.removeEntry(id);
+  }
+  if (!descs.length) return;
+  V.chime('undo');
+  render();
+  const msg = L.undone(descs.join('; '));
+  toast(msg, 'warn');
+  say(msg);
 }
 function undoYes() { const id = flow.pending && flow.pending.entry; closeSheet(); if (id) undoEntry(id); }
 
@@ -723,7 +920,7 @@ function openSettings() {
 const actions = {
   'set-lang': el => { S.setPref('lang', el.dataset.lang); L = t(el.dataset.lang); ui.view = 'home'; render(); say(L.tagline); },
   home: () => { closeSheet(); ui.view = 'home'; render(); window.scrollTo({ top: 0 }); },
-  open: el => { ui.view = 'customer'; ui.cid = el.dataset.id; render(); window.scrollTo({ top: 0 }); },
+  open: el => { closeSheet(); ui.view = 'customer'; ui.cid = el.dataset.id; render(); window.scrollTo({ top: 0 }); },
   reminders: () => openReminders(false),
   settings: () => openSettings(),
   type: () => openType(),
@@ -739,9 +936,10 @@ const actions = {
   'choose-new': () => { const p = flow.pending; cancelListening(); p.newName = { name: firstWord(p.candidates[0]), latin: p.candidates[0].latin.split(' ')[0] }; p.candidates = []; proceed(); },
   'confirm-yes': () => { cancelListening(); V.stopSpeaking(); confirmYes(); },
   'confirm-no': () => { cancelListening(); V.stopSpeaking(); confirmNo(); },
-  'flip-type': () => { const p = flow.pending; cancelListening(); p.type = p.type === 'credit' ? 'payment' : 'credit'; showConfirm(); },
-  'fix-amount': () => { cancelListening(); V.stopSpeaking(); askAmount(); },
-  'undo-entry': el => { $('#toast').classList.remove('on'); undoEntry(el.dataset.id); },
+  'flip-type': () => { const p = flow.pending; cancelListening(); p.fixes = []; p.type = p.type === 'credit' ? 'payment' : 'credit'; showConfirm(); },
+  'fix-amount': () => { cancelListening(); V.stopSpeaking(); flow.pending.fixes = []; askAmount(); },
+  'undo-entry': el => { $('#toast').classList.remove('on'); undoEntries(el.dataset.id.split(',')); },
+  'batch-yes': () => { cancelListening(); V.stopSpeaking(); batchYes(); },
   'undo-yes': () => { cancelListening(); undoYes(); },
   example: el => submitTyped(el.dataset.text),
   'toggle-remind': el => { const id = el.dataset.id; const pk = ui.remind.picked; pk.has(id) ? pk.delete(id) : pk.add(id); ui.remind.queue = null; ui.remind.idx = 0; render(); },
@@ -758,7 +956,7 @@ const actions = {
     ui.remind.idx++;
     render();
   },
-  'remind-one': el => { openWhatsApp(S.customer(el.dataset.id)); render(); },
+  'remind-one': el => { closeSheet(); openWhatsApp(S.customer(el.dataset.id)); render(); },
   'm-type': el => { flow.manual.type = el.dataset.type; flow.manual.amount = $('#m-amt').value; openManual(flow.manual); },
   'm-pick': el => { flow.manual.cid = el.dataset.id; flow.manual.amount = $('#m-amt').value; openManual(flow.manual); },
   'm-go': () => manualGo(),

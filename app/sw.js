@@ -1,5 +1,5 @@
 // Offline support: network first (so updates show up), cache as fallback.
-const CACHE = 'bolokhata-v1';
+const CACHE = 'bolokhata-v2';
 const CORE = ['./', 'index.html', 'styles.css', 'manifest.webmanifest', 'icon.svg',
   'js/app.js', 'js/parser.js', 'js/translit.js', 'js/i18n.js', 'js/store.js', 'js/voice.js', 'js/data.js'];
 
