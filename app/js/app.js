@@ -393,11 +393,45 @@ const toPending = (p, via) => ({
   transcript: p.transcript,
   fixes: p.fixes || [],
   lines: (p.lines || []).map(l => ({ ...l })),
+  trace: p.trace || null,
+  heard: p.heard || null,
+  picked: p.picked || 0,
   via
 });
 
+// ---- "कैसे समझा?": show the working behind an entry
+const xrRow = (k, v) => `<div class="xr"><dt>${esc(k)}</dt><dd>${v}</dd></div>`;
+function heardRow(x) {
+  if (!x.heard || !x.heard.length) return '';
+  const alts = x.heard.map((h, i) => `<div class="alt ${i === x.picked ? 'on' : ''}">${i === x.picked ? icon('check', 14, 3) : '<i></i>'}<span>“${esc(h.text)}”</span></div>`).join('');
+  return xrRow(x.via === 'voice' ? L.xrayHeard : L.xrayTyped, alts + (x.heard.length > 1 ? `<small>${esc(L.xrayPickedWhy)}</small>` : ''));
+}
+function xrayRows(x, name) {
+  const t = x.trace;
+  if (!t) return '';
+  const rows = [];
+  if (t.name) {
+    rows.push(xrRow(L.xrayName, t.name.how === 'new'
+      ? `“${esc(t.name.said)}” → ${esc(L.xrayNew)}`
+      : `“${esc(t.name.said)}” → <code>${t.name.keys.map(esc).join(' · ')}</code> → <b>${esc(name)}</b><small>${esc(t.name.two ? L.xrayTwo : t.name.how === 'exact' ? L.xrayExact : L.xrayClose)}</small>`));
+  }
+  if (t.numbers.length) {
+    rows.push(xrRow(L.xrayNumbers, t.numbers.map(n => `<div>“${esc(n.said)}” → <b>${n.role === 'qty' ? esc(fmtQty(n.value)) : money(n.value)}</b> <small>${esc(L.xrayRole[n.role])}</small></div>`).join('')));
+  }
+  if (x.fromBill) rows.push(xrRow(L.xrayAmount, esc(L.xrayBill)));
+  if (t.items.length) rows.push(xrRow(L.xrayItems, t.items.map(i => `<div>“${esc(i.said)}” → ${esc(i.id ? itemName(i.id) : L.newItem)}</div>`).join('')));
+  const words = x.type === 'credit' ? t.signals.credit : t.signals.payment;
+  rows.push(xrRow(L.xrayType, words.length
+    ? `${words.map(w => `‘${esc(w)}’`).join(', ')} → <b>${esc(x.type === 'credit' ? L.credit : L.payment)}</b>`
+    : esc(t.signals.items && x.type === 'credit' ? L.xrayItemsCredit : L.xrayDefault)));
+  return rows.join('');
+}
+const xrayBox = inner => `<div class="xray" id="xray" ${flow.xray ? '' : 'hidden'}><dl>${inner}</dl><p class="xray-foot">${icon('lock', 13)} ${esc(L.xrayFoot)}</p></div>`;
+const xrayBtn = () => `<button class="link-btn" data-act="xray" aria-expanded="${!!flow.xray}" aria-controls="xray">${esc(L.xrayBtn)}</button>`;
+
 function handleParsed(p, via) {
   flow.batch = null;
+  flow.xray = false;
   switch (p.intent) {
     case 'add_credit':
     case 'add_payment':
@@ -406,7 +440,7 @@ function handleParsed(p, via) {
       return proceed();
     case 'multi':
       flow.failures = 0;
-      flow.batch = { list: p.entries.map(e => ({ ...toPending(e, via), inBatch: true })), transcript: p.transcript, via };
+      flow.batch = { list: p.entries.map(e => ({ ...toPending(e, via), inBatch: true })), transcript: p.transcript, via, heard: p.heard, picked: p.picked || 0 };
       return resolveBatch();
     case 'top_due': flow.failures = 0; return showTop(p.mode);
     case 'upi_received': flow.failures = 0; return handleUpi(p);
@@ -1049,7 +1083,8 @@ function showConfirm() {
       <div class="actions"><button class="btn secondary" data-act="confirm-no">${icon('close', 24, 2.4)}${esc(L.no)}</button>
         <button class="btn success" data-act="confirm-yes">${icon('check', 26, 2.6)}${esc(stageBig ? L.sureYes : L.yes)}</button></div>
       <div class="fix-row"><button class="link-btn" data-act="flip-type">${esc(L.switchTo(p.type === 'credit' ? L.payment : L.credit))}</button>
-        <button class="link-btn" data-act="fix-amount">${esc(L.changeAmount)}</button></div>
+        <button class="link-btn" data-act="fix-amount">${esc(L.changeAmount)}</button>${p.trace ? xrayBtn() : ''}</div>
+      ${p.trace ? xrayBox(heardRow(p) + xrayRows(p, name)) : ''}
     </div>`, 'confirm');
 
   const retry = { n: 0 };
@@ -1170,7 +1205,10 @@ function showBatchConfirm() {
     ${stageBig ? `<div class="warn">${icon('alert', 22)}<span>${esc(L.big(big))}</span></div>` : ''}
     ${earHTML(L.sayYesNo)}
     <div class="actions"><button class="btn secondary" data-act="confirm-no">${icon('close', 24, 2.4)}${esc(L.no)}</button>
-      <button class="btn success" data-act="batch-yes">${icon('check', 26, 2.6)}${esc(stageBig ? L.sureYes : L.yes)}</button></div>`, 'batch');
+      <button class="btn success" data-act="batch-yes">${icon('check', 26, 2.6)}${esc(stageBig ? L.sureYes : L.yes)}</button></div>
+    <div class="fix-row">${xrayBtn()}</div>
+    ${xrayBox(heardRow(b) + xrRow(L.xraySplit, rows.map(r => `<div>“${esc(r.x.transcript)}”</div>`).join('')) +
+      rows.map(r => `<div class="xr-group"><b>${esc(r.name)}</b>${xrayRows(r.x, r.name)}</div>`).join(''))}`, 'batch');
   const retry = { n: 0 };
   const handler = (alts) => {
     const yn = parseYesNo(alts[0]) || alts.map(parseYesNo).find(Boolean) || null;
@@ -1444,6 +1482,13 @@ const actions = {
   's-voice': el => { el.setAttribute('aria-checked', el.getAttribute('aria-checked') !== 'true'); },
   's-consent': el => { el.setAttribute('aria-checked', el.getAttribute('aria-checked') !== 'true'); },
   'price-list': () => openPriceList(),
+  xray: el => {
+    flow.xray = !flow.xray;
+    const box = $('#xray');
+    if (box) box.hidden = !flow.xray;
+    el.setAttribute('aria-expanded', flow.xray);
+    if (flow.xray && box) box.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+  },
   stock: () => openStock(false),
   trends: () => openTrends('week'),
   'trend-period': el => openTrends(el.dataset.p),

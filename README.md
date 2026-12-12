@@ -56,6 +56,7 @@ Other things you can say:
 | सुनीता दीदी का 240 उधार और रमेश सोनी ने 500 जमा किए, और फ़ातिमा बी का 80 | Several entries in one breath: one card lists all three with balances, one "हाँ" saves them, one Undo removes them |
 | सबसे ज़्यादा बाकी किसका है? · सबसे पुराना बाकी किसका है? | Says who owes the most (or longest), shows the top three and offers a WhatsApp reminder |
 | *(during read-back)* नहीं, 350 | Corrects the amount and reads it back again |
+| *(on any read-back card)* **कैसे समझा?** | Shows the working: every guess the mic offered and why one was used, the sound key that matched the name (*Suneeta → sunita → सुनीता दीदी*), which words became the amount or a quantity, and which words made it udhaar or jama. All on the phone, no AI API |
 | सुनीता दीदी को 4 पैकेट पारले जी और 2 मैगी | Items with quantities become a priced bill (4 × ₹10 + 2 × ₹15 = ₹70). With no amount said, the bill is the amount; a spoken amount still wins and the item total is shown next to it. Works with "आधा किलो चीनी", "एक दर्जन अंडे", "50 का पारले जी" |
 | सुनीता को 2 पैकेट Bourbon | An item the shop hasn't taught yet: asks *"Bourbon का भाव, एक पैकेट का?"* once and remembers it |
 | पारले जी का भाव 12 रुपये · नया सामान पोहा 50 रुपये किलो | Sets a price or adds the shop's own item by voice. Price list in settings |
@@ -119,10 +120,10 @@ Everything runs in the browser. There is **no backend and no AI API**, so it cos
 ## Tests
 
 ```bash
-node --test tests/parser.test.mjs
+node --test tests/parser.test.mjs tests/offscript.test.mjs
 ```
 
-There are 41 tests covering Hindi, Marathi, Hinglish and English sentences: number words, two customers with the same name, quantities vs amounts, payment vs credit, self-corrections, several entries in one sentence, "who owes the most", items, quantities and prices, UPI soundbox matching, stock and sales trends, yes/no replies and the demo data. CI also builds the Docker image and checks that it serves the app.
+There are 42 tests, including **177 off-script sentences** (plain English, messy Hinglish, fillers, wrong word order, unknown names, small talk) in [tests/offscript.test.mjs](tests/offscript.test.mjs). The other 41 cover Hindi, Marathi, Hinglish and English sentences: number words, two customers with the same name, quantities vs amounts, payment vs credit, self-corrections, several entries in one sentence, "who owes the most", items, quantities and prices, UPI soundbox matching, stock and sales trends, yes/no replies and the demo data. CI also builds the Docker image and checks that it serves the app.
 
 ## Project layout
 
