@@ -88,7 +88,8 @@ const DATIVE = set(['ko', 'को', 'la', 'ला', 'to']);
 const QUESTION = set(['kitna', 'kitne', 'kitni', 'कितना', 'कितने', 'कितनी', 'kiti', 'किती', 'balance', 'how', 'much', 'hisab', 'hisaab', 'हिसाब',
   'हिशोब', 'hishob', 'kya', 'क्या', 'batao', 'बताओ', 'बताइए', 'sanga', 'सांगा', 'due', 'owe', 'owes', 'shillak', 'शिल्लक', 'summary',
   'kiska', 'kiski', 'kiske', 'kisne', 'kisko', 'kis', 'kaun', 'kon', 'who', 'whose', 'किसका', 'किसकी', 'किसके', 'किसने', 'किसको', 'किस', 'कौन',
-  'कोण', 'कोणाचे', 'कोणाचा', 'कोणाची', 'कोणाकडे', 'konache', 'konacha', 'konakade']);
+  'कोण', 'कोणाचे', 'कोणाचा', 'कोणाची', 'कोणाकडे', 'konache', 'konacha', 'konakade', 'कोणता', 'कोणती', 'कोणते', 'konta', 'konti', 'konte',
+  'kaunsa', 'kaunsi', 'कौनसा', 'कौनसी', 'which', 'what']);
 const SUMMARY = set(['aaj', 'aj', 'आज', 'today', 'total', 'kul', 'कुल', 'ekun', 'एकूण', 'din', 'दिन', 'sab', 'sabka', 'सबका', 'saglyanche', 'सगळ्यांचे']);
 const REMIND = set(['reminder', 'reminders', 'remind', 'रिमाइंडर', 'रिमाइंडर्स', 'yaad', 'याद', 'message', 'messages', 'मैसेज', 'मेसेज', 'sandesh',
   'संदेश', 'aathavan', 'आठवण', 'whatsapp', 'व्हाट्सएप', 'व्हॉट्सॲप']);
@@ -106,6 +107,18 @@ const UPI_APP = set(['paytm', 'पेटीएम', 'phonepe', 'phone', 'फो�
 const PRICE = set(['rate', 'ret', 'रेट', 'bhav', 'bhaav', 'भाव', 'daam', 'dam', 'दाम', 'kimat', 'keemat', 'कीमत', 'किंमत', 'price', 'mrp', 'dar', 'दर']);
 const NEWW = set(['naya', 'नया', 'nayi', 'नई', 'नवीन', 'navin', 'navi', 'नवी', 'new']);
 const ITEMW = set(['saman', 'samaan', 'सामान', 'item', 'vastu', 'वस्तू', 'वस्तु', 'product', 'maal', 'माल', 'cheez', 'चीज़', 'चीज']);
+// Stock and sales: "50 पैकेट पारले जी आया", "4 पारले जी नकद", "कौन सा सामान कम है", "इस हफ़्ते क्या बिका"
+const STOCK_IN = set(['aaya', 'aaye', 'aayi', 'aya', 'aye', 'आया', 'आए', 'आई', 'aale', 'aala', 'आले', 'आला', 'jodo', 'जोड़ो', 'जोड़', 'joda', 'जोडा',
+  'kharida', 'kharide', 'खरीदा', 'खरीदे', 'stock', 'स्टॉक']);
+const CASH = set(['nakad', 'naqad', 'nakadi', 'नकद', 'नक़द', 'नगद', 'nagad', 'cash', 'कैश', 'rokh', 'रोख', 'रोखीने']);
+const STOCKQ = set(['stock', 'स्टॉक', 'bacha', 'bache', 'bachi', 'बचा', 'बचे', 'बची', 'urla', 'urle', 'उरला', 'उरले', 'उरली', 'khatam', 'खत्म', 'ख़त्म',
+  'kam', 'कम', 'low', 'kami', 'कमी']);
+const SALE = set(['bika', 'biki', 'bike', 'बिका', 'बिकी', 'बिके', 'bikri', 'बिक्री', 'sale', 'sales', 'sold', 'vikri', 'विक्री', 'vikla', 'विकला', 'विकले',
+  'chala', 'चला', 'trend', 'ट्रेंड']);
+const LEAST = set(['kam', 'कम', 'least', 'sabsekam', 'kami', 'कमी']);
+const WEEK = set(['hafta', 'hafte', 'हफ़्ते', 'हफ्ते', 'हफ़्ता', 'हफ्ता', 'week', 'saptah', 'सप्ताह', 'aathvada', 'आठवडा', 'आठवड्यात']);
+const MONTH = set(['mahina', 'mahine', 'महीना', 'महीने', 'month', 'mahinyat', 'महिन्यात', 'महिना']);
+const DAY = set(['aaj', 'आज', 'today', 'aajcha', 'आजचा']);
 // "later" when asked whose payment it was
 const LATER = set(['baad', 'बाद', 'later', 'nantar', 'नंतर', 'skip']);
 // Mid-sentence self-corrections: "240... nahi nahi, 250"
@@ -175,7 +188,8 @@ export function setCatalog(custom = []) {
 const NOT_NAME = (k) => STOP.has(k) || CREDIT.has(k) || PAYMENT.has(k) || GIVE.has(k) || TAKE.has(k) || QUESTION.has(k) ||
   SUMMARY.has(k) || REMIND.has(k) || UNDO.has(k) || CURRENCY.has(k) || UNIT.has(k) || ITEM_BY_KEY.has(k) || YES.has(k) || NO.has(k) ||
   NUM.has(k) || MULT.has(k) || FRAC.has(k) || JOIN.has(k) || SUPER.has(k) || OLDEST.has(k) || CORRECTION.has(k) || CONNECT.has(k) ||
-  FILLER.has(k) || PRAPT.has(k) || UPI_APP.has(k) || PRICE.has(k) || NEWW.has(k) || ITEMW.has(k) || UNIT.has(k);
+  FILLER.has(k) || PRAPT.has(k) || UPI_APP.has(k) || PRICE.has(k) || NEWW.has(k) || ITEMW.has(k) || UNIT.has(k) ||
+  STOCK_IN.has(k) || CASH.has(k) || STOCKQ.has(k) || SALE.has(k) || WEEK.has(k) || MONTH.has(k);
 
 // ------------------------------------------------------------------ tokenise
 export function tokenize(text) {
@@ -404,10 +418,10 @@ function nameRun(tokens, cls, from, step, taken) {
 }
 
 /** Items the shop hasn't taught yet, said with a unit: "2 packet Hide and Seek". */
-function unknownItems(tokens, cls, groups, taken, customerKnown) {
+function unknownItems(tokens, cls, groups, taken, customerKnown, knownIdx) {
   const out = [];
   for (const g of groups) {
-    if (!g.unit) continue;
+    if (!g.unit || knownIdx.has(g.end + 1)) continue; // "4 पाकीट पारले जी": the unit already has its item
     let run = nameRun(tokens, cls, g.end + 1, 1, taken);
     if (!run.length && customerKnown) run = nameRun(tokens, cls, g.start - 1, -1, taken);
     if (!run.length) continue;
@@ -486,9 +500,10 @@ function parseSimple(text, customers) {
   // items: known names first, then unknown names said with a unit
   const taken = new Set([...numIdx, ...(match.used || [])]);
   const known = findItems(tokens, taken);
-  known.forEach(f => { for (let i = f.start; i < f.end; i++) taken.add(i); });
-  const priceWords = has(PRICE) || (has(NEWW) && has(ITEMW));
-  const fresh = priceWords ? [] : unknownItems(tokens, cls, groups, taken, !!(match.best || match.candidates.length > 1));
+  const knownIdx = new Set();
+  known.forEach(f => { for (let i = f.start; i < f.end; i++) { taken.add(i); knownIdx.add(i); } });
+  const priceWords = has(PRICE) || (has(NEWW) && has(ITEMW)) || has(SALE);
+  const fresh = priceWords ? [] : unknownItems(tokens, cls, groups, taken, !!(match.best || match.candidates.length > 1), knownIdx);
   const { lines, used: qtyGroups } = itemLines(tokens, cls, groups, known.concat(fresh));
   const items = [...new Set(known.map(f => f.id))];
 
@@ -516,6 +531,13 @@ function parseSimple(text, customers) {
   else if (remind && amount === null) { intent = 'send_reminders'; explicit = true; }
   else if (priceWords && noPerson && (price = priceSetting(tokens, cls, groups, known, taken))) { intent = 'set_price'; explicit = true; }
   else if (has(PRICE) && noPerson && !groups.length && known.length) { intent = 'ask_price'; explicit = true; price = { id: known[0].id }; }
+  else if (noPerson && lines.some(l => l.qty !== null || l.worth) && has(STOCK_IN) && !has(QUESTION) && !has(CASH)) { intent = 'stock_in'; explicit = true; }
+  else if (noPerson && lines.length && has(CASH)) { intent = 'cash_sale'; explicit = true; }
+  else if (noPerson && has(SALE)) {
+    intent = 'sales_trend'; explicit = true;
+    mode = { period: has(MONTH) ? 'month' : has(DAY) ? 'day' : 'week', least: has(LEAST) };
+  }
+  else if (noPerson && amount === null && has(STOCKQ)) { intent = 'stock_query'; explicit = true; if (known.length) price = { id: known[0].id }; }
   else if (amount !== null && !customer && match.candidates.length < 2 && (has(PRAPT) || (has(UPI_APP) && has(PAYMENT)))) {
     intent = 'upi_received'; explicit = true;
   }
@@ -547,7 +569,7 @@ function parseSimple(text, customers) {
     amount,
     customer: customer || null,
     candidates: customer ? [] : match.candidates,
-    newName: customer || match.candidates.length || ['top_due', 'upi_received', 'set_price', 'ask_price'].includes(intent) ? null : newName,
+    newName: customer || match.candidates.length || ['top_due', 'upi_received', 'set_price', 'ask_price', 'stock_in', 'cash_sale', 'sales_trend', 'stock_query'].includes(intent) ? null : newName,
     items,
     lines,
     confidence: Math.min(1, Math.round(confidence * 100) / 100),
@@ -686,7 +708,7 @@ export function parseCommand(text, customers) {
 
 /** Pick the best parse among recogniser alternatives (N-best list). */
 export function parseBest(alternatives, customers) {
-  const rank = { multi: 4, upi_received: 3, set_price: 2, ask_price: 2, add_credit: 3, add_payment: 3, check_balance: 2, daily_summary: 2, top_due: 2, send_reminders: 2, undo: 2, unknown: 0 };
+  const rank = { multi: 4, upi_received: 3, set_price: 2, ask_price: 2, stock_in: 3, cash_sale: 3, sales_trend: 2, stock_query: 2, add_credit: 3, add_payment: 3, check_balance: 2, daily_summary: 2, top_due: 2, send_reminders: 2, undo: 2, unknown: 0 };
   let best = null, bestScore = -1;
   alternatives.filter(Boolean).forEach((t, i) => {
     const p = parseCommand(t, customers);

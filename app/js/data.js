@@ -78,6 +78,28 @@ export function seedState(now = Date.now()) {
     e('c8', 'credit', 180, ['eggs', 'bread'], at(4, 9, 30))
   ];
 
+  // Stock on the shelf, and a month of cash sales that pick up a little each
+  // week, so "what sold most this week" has something real to answer.
+  const stock = { parleg: 60, noodles: 12, milk: 20, bread: 8, eggs: 30, chips: 40, biscuit: 30, tea: 10, sugar: 25, atta: 40,
+    rice: 50, oil: 12, dal: 15, soap: 20, salt: 10, ghee: 3 };
+  const daily = { parleg: 8, noodles: 5, milk: 10, bread: 3, eggs: 10, chips: 6, biscuit: 3, tea: 0.4, sugar: 2, atta: 4, rice: 3,
+    oil: 1, dal: 1, soap: 1, salt: 0.8, ghee: 0.1 };
+  let r = 7;
+  const rnd = () => (r = (r * 48271) % 2147483647) / 2147483647;
+  const sales = [];
+  for (let d = 29; d >= 0; d--) {
+    const growth = 0.8 + ((29 - d) / 29) * 0.4;
+    const lines = [];
+    for (const [id, base] of Object.entries(daily)) {
+      const it = ITEMS[id];
+      let q = base * growth * (0.6 + rnd() * 0.8);
+      q = it.unit === 'kg' || it.unit === 'l' ? Math.round(q * 2) / 2 : Math.round(q);
+      if (q > 0) lines.push({ id, qty: q, unit: null, worth: null, price: it.price, total: Math.round(q * it.price * 100) / 100 });
+    }
+    const total = Math.round(lines.reduce((a, l) => a + l.total, 0) * 100) / 100;
+    sales.push({ id: 's' + (30 - d), at: d === 0 ? todayAt(150) : at(d, 20, 0), lines, total });
+  }
+
   return {
     version: 1,
     lang: null,
@@ -90,6 +112,8 @@ export function seedState(now = Date.now()) {
     unmatched: [],   // UPI payments heard but not yet tied to a customer
     items: [],       // the shop's own items, taught by voice
     prices: {},      // the shop's prices for built-in items
+    stock,           // item id -> quantity in the item's unit
+    sales,           // cash sales: { id, at, lines, total }
     seq: n
   };
 }

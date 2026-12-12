@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import { parseCommand, parseBest, parseYesNo, parseAmount, parseChoice, parseName, parseLater, setCatalog, HINDI_COUNT } from '../app/js/parser.js';
 import { buildCatalog, priceLines, unitPrice } from '../app/js/pricing.js';
 import { matchPayment } from '../app/js/match.js';
+import { stockDelta, lowStock, trends, baseQty } from '../app/js/insights.js';
 import { translit, displayLatin, key } from '../app/js/translit.js';
 import { CUSTOMERS, seedState } from '../app/js/data.js';
 
@@ -377,4 +378,77 @@ test('matching a UPI payment to a customer', () => {
   assert.equal(m.unknown, true);
   assert.equal(m.options[0], 'asha');
   assert.ok(!m.options.includes('paid'));
+});
+
+// ------------------------------------------------------------------ stock and trends
+
+test('stock in, cash sales, stock and sales questions', () => {
+  let r = p('50 पैकेट पारले जी आया');
+  assert.equal(r.intent, 'stock_in');
+  assert.deepEqual(r.lines.map(l => [l.id, l.qty, l.unit]), [['parleg', 50, 'packet']]);
+  assert.equal(p('24 packet Maggi aaya aur 30 packet Parle G').lines.length, 2);
+  assert.equal(p('स्टॉक में 20 किलो चावल जोड़ो').intent, 'stock_in');
+  assert.equal(p('10 packet Bourbon aaya').lines[0].newItem.latin, 'Bourbon');
+  r = p('4 पारले जी नकद');
+  assert.equal(r.intent, 'cash_sale');
+  assert.equal(r.lines[0].qty, 4);
+  assert.equal(p('2 kilo cheeni cash').intent, 'cash_sale');
+  assert.equal(p('कौन सा सामान कम है').intent, 'stock_query');
+  r = p('Parle G kitne bache');
+  assert.equal(r.intent, 'stock_query');
+  assert.equal(r.price.id, 'parleg');
+  r = p('इस हफ़्ते सबसे ज़्यादा क्या बिका');
+  assert.equal(r.intent, 'sales_trend');
+  assert.deepEqual(r.mode, { period: 'week', least: false });
+  assert.deepEqual(p('is mahine sabse kam kya bika').mode, { period: 'month', least: true });
+  assert.equal(p('aaj kya bika').mode.period, 'day');
+  // these still mean what they meant
+  assert.equal(p('sabse zyada kiska baaki hai').intent, 'top_due');
+  assert.equal(p('Sunita aayi thi 4 Parle G').intent, 'add_credit');
+  assert.equal(p('आज का हिसाब').intent, 'daily_summary');
+});
+
+test('stock movement and low stock', () => {
+  const cat = buildCatalog();
+  assert.deepEqual(stockDelta([{ id: 'eggs', qty: 2, unit: 'dozen' }, { id: 'parleg', qty: null, unit: null, worth: 50 }], cat), { eggs: 24, parleg: 5 });
+  assert.equal(baseQty({ id: 'atta', qty: null, unit: null }, cat), null, 'loose item with no quantity is not guessed');
+  const low = lowStock({ parleg: 8, noodles: 30, atta: 3 }, cat);
+  assert.deepEqual(low.map(x => x.id).sort(), ['atta', 'parleg']);
+});
+
+test('sales trends', () => {
+  const now = new Date(2026, 11, 13, 18).getTime();
+  const DAYMS = 86400000;
+  const cat = buildCatalog();
+  const L = (id, qty) => ({ id, qty, unit: null, worth: null, price: cat[id].price, total: qty * cat[id].price });
+  const sales = [
+    { at: now - 1 * 3600000, lines: [L('parleg', 10), L('noodles', 2)], total: 130 },
+    { at: now - 2 * DAYMS, lines: [L('parleg', 5)], total: 50 },
+    { at: now - 9 * DAYMS, lines: [L('parleg', 3)], total: 30 }
+  ];
+  const entries = [
+    { cid: 'c2', type: 'credit', amount: 45, at: now - 3600000, lines: [L('milk', 1), L('parleg', 1)] },
+    { cid: 'c2', type: 'payment', amount: 100, at: now - 7200000 }
+  ];
+  const stock = { parleg: 40, noodles: 10, ghee: 2 };
+  const w = trends({ entries, sales, catalog: cat, stock }, 'week', now);
+  assert.equal(w.top[0].id, 'parleg');
+  assert.equal(w.top[0].qty, 16);
+  assert.equal(w.cash, 180);
+  assert.equal(w.credit, 45);
+  assert.equal(w.paid, 100);
+  assert.equal(w.sales, 225);
+  assert.equal(w.change, Math.round((225 - 30) / 30 * 100), 'compared with the 7 days before');
+  assert.equal(w.slow[0].id, 'ghee', 'stocked but not sold');
+  assert.deepEqual(w.customers, [{ cid: 'c2', credit: 45 }]);
+  const d = trends({ entries, sales, catalog: cat, stock }, 'day', now);
+  assert.equal(d.cash, 130);
+});
+
+test('demo data has a month of sales and some stock', () => {
+  const s = seedState(Date.UTC(2026, 11, 13, 12));
+  assert.equal(s.sales.length, 30);
+  assert.ok(s.stock.parleg > 0 && s.stock.noodles > 0);
+  const t = trends({ entries: s.entries, sales: s.sales, catalog: buildCatalog(), stock: s.stock }, 'week', Date.UTC(2026, 11, 13, 12));
+  assert.ok(t.change > 0, 'this week is busier than the last');
 });

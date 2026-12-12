@@ -6,6 +6,7 @@ import { t, LANGS, money, dateLabel } from './i18n.js';
 import { parseBest, parseYesNo, parseAmount, parseChoice, parseName, parseLater, setCatalog } from './parser.js';
 import { priceLines, unitPrice } from './pricing.js';
 import { matchPayment } from './match.js';
+import { stockDelta, lowStock, lowAt, trends } from './insights.js';
 import * as V from './voice.js';
 import * as R from './recorder.js';
 
@@ -56,7 +57,9 @@ const P = {
   lock: '<rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>',
   stop: '<rect x="7" y="7" width="10" height="10" rx="2"/>',
   speaker: '<path d="M4 9h4l5-4v14l-5-4H4z"/><path d="M16.5 9.5a3.5 3.5 0 0 1 0 5M19 7a7 7 0 0 1 0 10"/>',
-  play: '<path d="M7 5v14l12-7z"/>'
+  play: '<path d="M7 5v14l12-7z"/>',
+  box: '<path d="M3 7l9-4 9 4-9 4-9-4z"/><path d="M3 7v10l9 4 9-4V7M12 11v10"/>',
+  chart: '<path d="M4 19h16"/><path d="M5 15l4-4 3 3 6-6"/>'
 };
 const icon = (n, size = 24, sw = 2) =>
   `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="${sw}" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${P[n]}</svg>`;
@@ -82,7 +85,7 @@ function toast(msg, kind = 'ok', opts = {}) {
   const el = $('#toast');
   el.className = 'toast ' + kind;
   el.innerHTML = `<span class="tick">${icon(kind === 'ok' ? 'check' : 'alert', 18, 2.6)}</span><span class="msg">${esc(msg)}</span>` +
-    (opts.undo ? `<button data-act="undo-entry" data-id="${esc(opts.undo)}">${esc(L.undo)}</button>` : '');
+    (opts.undo ? `<button data-act="${opts.act || 'undo-entry'}" data-id="${esc(opts.undo)}">${esc(L.undo)}</button>` : '');
   requestAnimationFrame(() => el.classList.add('on'));
   clearTimeout(toastTimer);
   toastTimer = setTimeout(() => el.classList.remove('on'), opts.undo ? 7000 : 4200);
@@ -134,6 +137,7 @@ function viewHome() {
   const dueIds = new Set(due.map(x => x.c.id));
   const settled = s.customers.filter(c => !dueIds.has(c.id));
   const anyToRemind = due.some(x => S.remindedDays(x.c.id) !== 0);
+  const lowN = lowStock(s.stock, cat()).length;
   const row = ({ c, bal, days }) => {
     const late = days !== null && days >= 21;
     const meta = [c.note && (lang() === 'en' ? c.noteLatin || c.note : c.note), bal > 0 ? L.since(days || 0) : L.noDue].filter(Boolean).join(' · ');
@@ -155,6 +159,10 @@ function viewHome() {
       <div class="tile udhaar" data-tile="credit"><span class="label">${icon('up', 18, 2.4)}${esc(L.todayCredit)}</span><strong class="num">${money(tt.credit)}</strong></div>
       <div class="tile jama" data-tile="paid"><span class="label">${icon('down', 18, 2.4)}${esc(L.todayPaid)}</span><strong class="num">${money(tt.paid)}</strong></div>
     </section>
+    <div class="quick">
+      <button class="quick-btn" data-act="stock">${icon('box', 20)}<span>${esc(L.stockTitle)}</span>${lowN ? `<span class="badge low">${esc(L.lowCount(lowN))}</span>` : ''}</button>
+      <button class="quick-btn" data-act="trends">${icon('chart', 20)}<span>${esc(L.trendsBtn)}</span></button>
+    </div>
     <section class="section">
       <div class="list-head"><h2>${esc(L.dues)}</h2><span>${esc(L.totalLine('', due.length)).replace(/^(\S*)\s?/, (m, w) => esc(w) + ' <b class="num">' + money(total) + '</b> ')}</span></div>
       ${due.length ? `<ul class="card list">${due.map(row).join('')}</ul>` : `<div class="card empty">${esc(L.noDue)}</div>`}
@@ -402,6 +410,13 @@ function handleParsed(p, via) {
       return resolveBatch();
     case 'top_due': flow.failures = 0; return showTop(p.mode);
     case 'upi_received': flow.failures = 0; return handleUpi(p);
+    case 'stock_in': flow.failures = 0; return stockIn(p);
+    case 'cash_sale':
+      flow.failures = 0;
+      flow.pending = { purpose: 'cash', type: 'credit', lines: p.lines.map(l => ({ ...l })), items: p.items.slice(), amount: p.amount, transcript: p.transcript, via, cid: null, newName: null, candidates: [] };
+      return proceed();
+    case 'stock_query': flow.failures = 0; return stockQuery(p);
+    case 'sales_trend': flow.failures = 0; return openTrends(p.mode.period, true, p.mode.least);
     case 'set_price': flow.failures = 0; return askSetPrice(p.price);
     case 'ask_price': flow.failures = 0; return sayPrice(p.price.id);
     case 'check_balance':
@@ -431,6 +446,13 @@ function proceed() {
   const p = flow.pending;
   if (!p) return;
   if (p.inBatch) return resolveBatch();
+  if (p.purpose === 'cash') {
+    const ask = itemToAsk(p);
+    if (ask) return askItemPrice(ask);
+    refreshBill(p);
+    if (p.amount === null || p.amount === undefined) return askAmount();
+    return saveCash();
+  }
   if (!p.cid && !p.newName) return p.candidates && p.candidates.length > 1 ? askChoice() : askName();
   const ask = itemToAsk(p);
   if (ask) return askItemPrice(ask);
@@ -560,6 +582,105 @@ function openPriceList() {
   openSheet(`<h2>${esc(L.priceList)}</h2><p class="sub">${esc(L.priceListHint)}</p>
     <ul class="price-list">${rows}</ul>
     <div class="actions one"><button class="btn primary full" data-act="pl-save">${esc(L.save)}</button></div>`, 'prices');
+}
+
+// ---- stock and cash sales
+/** " पारले-जी सिर्फ़ 8 पैकेट बचे हैं, ऑर्डर कर लीजिए।" for items this sale took below their low mark. */
+function lowWarnText(delta) {
+  const c = cat(), st = S.get().stock, items = [], out = [];
+  for (const [id, q] of Object.entries(delta || {})) {
+    const it = c[id];
+    if (!it || st[id] === undefined) continue;
+    const la = lowAt(it), before = st[id] + q;
+    if (st[id] === 0) out.push(itemName(id));
+    else if (st[id] <= la && before > la) items.push(L.lowItem(itemName(id), fmtQty(st[id]), unitName(it.unit)));
+  }
+  return (out.length ? L.outWarn(out) : '') + (items.length ? L.lowWarn(items) : '');
+}
+function stockIn(p) {
+  const lines = p.lines.map(l => ({ ...l }));
+  for (const l of lines) {
+    if (!l.id && l.newItem) { const it = S.addItem({ name: l.newItem.name, latin: l.newItem.latin, unit: l.unit || 'piece', price: null }); l.id = it.id; delete l.newItem; }
+  }
+  syncCatalog();
+  const c = cat();
+  const delta = stockDelta(lines, c);
+  if (!Object.keys(delta).length) { toast(L.notUnderstood, 'warn'); return say(L.notUnderstood); }
+  S.adjustStock(delta, +1);
+  flow.lastStock = delta;
+  const st = S.get().stock;
+  const msg = L.stockAdded(Object.keys(delta).map(id => L.stockNow(itemName(id), fmtQty(st[id]), unitName(c[id].unit))).join(', '));
+  V.chime('ok'); render();
+  toast(msg, 'ok', { undo: 'stock', act: 'undo-stock' });
+  say(msg);
+}
+function saveCash() {
+  const p = flow.pending;
+  closeSheet();
+  flow.pending = null;
+  const stockOut = S.tracked(stockDelta(p.bill ? p.bill.lines : [], cat()));
+  const sale = S.addSale({ lines: linesToSave(p) || [], total: p.amount, stockOut });
+  const msg = L.cashSaved(itemsSaid(p).join(', '), p.amount);
+  V.chime('ok'); render();
+  toast(msg, 'ok', { undo: sale.id, act: 'undo-sale' });
+  say(msg + lowWarnText(stockOut));
+}
+function stockQuery(p) {
+  if (!(p.price && p.price.id)) return openStock(true);
+  const id = p.price.id, it = cat()[id], st = S.get().stock[id];
+  const msg = st === undefined ? L.notTracked(itemName(id)) : L.stockSay(itemName(id), fmtQty(st), unitName(it.unit));
+  toast(msg, st === undefined ? 'warn' : 'ok'); say(msg);
+}
+function openStock(spoken) {
+  const c = cat(), st = S.get().stock;
+  const low = lowStock(st, c);
+  const lowIds = new Set(low.map(x => x.id));
+  const ids = Object.keys(st).filter(id => c[id]).sort((a, b) => (lowIds.has(b) - lowIds.has(a)) || st[a] / lowAt(c[a]) - st[b] / lowAt(c[b]));
+  const rows = ids.map(id => `<li class="stock-row ${lowIds.has(id) ? 'low' : ''}"><span class="info"><span class="name">${esc(itemName(id))}</span>
+      ${lowIds.has(id) ? `<span class="meta">${icon('alert', 14, 2.4)} ${esc(L.lowTitle)}</span>` : ''}</span>
+      <span class="qty num">${esc(fmtQty(st[id]))} ${esc(unitName(c[id].unit))}</span></li>`).join('');
+  openSheet(`<h2>${esc(L.stockTitle)}</h2>
+    <ul class="stock-list">${rows || `<li class="empty">—</li>`}</ul>
+    ${low.length ? `<div class="actions one"><button class="btn whatsapp full" data-act="send-order">${icon('send', 22)}${esc(L.orderBtn)}</button></div>` : ''}`, 'stock');
+  if (spoken) {
+    const out = low.filter(x => x.qty === 0).map(x => itemName(x.id));
+    const few = low.filter(x => x.qty > 0).map(x => L.lowItem(itemName(x.id), fmtQty(x.qty), unitName(c[x.id].unit)));
+    say(low.length ? ((out.length ? L.outWarn(out) : '') + (few.length ? L.lowWarn(few) : '')).trim() : L.allStocked);
+  }
+}
+function sendOrder() {
+  const c = cat(), s = S.get();
+  const lines = lowStock(s.stock, c).map(x => `${itemName(x.id)}: ${fmtQty(Math.max(Math.ceil(x.lowAt * 3 - x.qty), x.lowAt))} ${unitName(c[x.id].unit)}`);
+  const shop = lang() === 'en' ? s.shop.latin || s.shop.name : s.shop.name;
+  window.open(`https://wa.me/?text=${encodeURIComponent(L.orderMsg(shop, lines))}`, '_blank', 'noopener');
+}
+
+// ---- sales trends: today, 7 days, 30 days
+function trendSay(tr, least) {
+  const c = cat();
+  if (!tr.top.length) return L.noSales;
+  const pw = L.periodWord[tr.period];
+  if (least) return L.leastSay(pw, tr.slow.map(x => itemName(x.id)));
+  const a = tr.top[0];
+  return L.trendTopSay(pw, itemName(a.id), fmtQty(a.qty), unitName(c[a.id].unit), a.total)
+    + (tr.top.length > 1 ? L.thenSay(tr.top.slice(1, 3).map(x => itemName(x.id))) : '') + L.salesSay(tr.sales, tr.change);
+}
+function openTrends(period = 'week', spoken = false, least = false) {
+  const s = S.get(), c = cat();
+  const tr = trends({ entries: s.entries, sales: s.sales, catalog: c, stock: s.stock }, period);
+  const tabs = ['day', 'week', 'month'].map(k => `<button aria-pressed="${k === period}" data-act="trend-period" data-p="${k}">${esc(L.period[k])}</button>`).join('');
+  const itemRow = (x, i) => `<li class="rank-row"><span class="no">${i + 1}</span><span class="info"><span class="name">${esc(itemName(x.id))}</span>
+      <span class="meta">${x.qty ? esc(fmtQty(x.qty) + ' ' + unitName(c[x.id].unit)) : esc(L.notSold)}</span></span><span class="amt num">${money(x.total)}</span></li>`;
+  const custRow = (x, i) => { const cu = S.customer(x.cid); return cu ? `<li class="rank-row"><span class="no">${i + 1}</span><span class="info"><span class="name">${esc(nm(cu))}</span></span><span class="amt num">${money(x.credit)}</span></li>` : ''; };
+  openSheet(`<h2>${esc(L.trendsBtn)}</h2>
+    <div class="seg three" role="group" style="margin-top:10px">${tabs}</div>
+    <div class="trend-head"><span class="label">${esc(L.salesTotal)}</span><strong class="num">${money(tr.sales)}</strong>
+      ${tr.change !== null ? `<span class="chg ${tr.change >= 0 ? 'up' : 'down'}">${esc(L.vsPrev(tr.change))}</span>` : ''}</div>
+    <div class="trend-split"><span>${esc(L.cashLbl)}<b class="num">${money(tr.cash)}</b></span><span>${esc(L.creditLbl)}<b class="num">${money(tr.credit)}</b></span><span>${esc(L.paidLbl)}<b class="num">${money(tr.paid)}</b></span></div>
+    ${tr.top.length ? `<h3 class="trend-h">${esc(L.topItems)}</h3><ul class="rank">${tr.top.slice(0, 5).map(itemRow).join('')}</ul>` : `<p class="sub">${esc(L.noSales)}</p>`}
+    ${tr.slow.length ? `<h3 class="trend-h">${esc(L.slowItems)}</h3><ul class="rank slow">${tr.slow.map(itemRow).join('')}</ul>` : ''}
+    ${tr.customers.length ? `<h3 class="trend-h">${esc(L.topCustomers)}</h3><ul class="rank">${tr.customers.slice(0, 3).map(custRow).join('')}</ul>` : ''}`, 'trends');
+  if (spoken) say(trendSay(tr, least));
 }
 
 // ---- UPI soundbox: who paid?
@@ -841,7 +962,7 @@ function askAmount() {
   const c = p.cid ? S.customer(p.cid) : null;
   const who = c ? nm(c) : p.newName ? (lang() === 'en' ? p.newName.latin : p.newName.name) : '';
   openSheet(`<h2>${esc(L.askAmount)}</h2>
-    <p class="sub">${esc(who + ' · ' + (p.type === 'credit' ? L.credit : L.payment))}</p>
+    <p class="sub">${esc(p.purpose === 'cash' ? L.cashLbl : who + ' · ' + (p.type === 'credit' ? L.credit : L.payment))}</p>
     ${earHTML(L.orTap)}
     <label class="field"><span class="sr-only">${esc(L.amount)}</span>
       <input class="input amount-in num" id="amt" inputmode="numeric" pattern="[0-9]*" placeholder="₹0" autocomplete="off" value="${p.amount ? esc(p.amount) : ''}"></label>
@@ -982,7 +1103,9 @@ function commit() {
   const p = flow.pending;
   let c = p.cid ? S.customer(p.cid) : null;
   if (!c) c = S.addCustomer(p.newName, lang());
-  const e = S.addEntry({ cid: c.id, type: p.type, amount: p.amount, items: p.items, lines: linesToSave(p), via: p.via, transcript: p.transcript });
+  const stockOut = p.type === 'credit' && p.bill ? S.tracked(stockDelta(p.bill.lines, cat())) : null;
+  const e = S.addEntry({ cid: c.id, type: p.type, amount: p.amount, items: p.items, lines: linesToSave(p), via: p.via, transcript: p.transcript, stockOut });
+  const warn = lowWarnText(stockOut);
   closeSheet();
   V.chime('ok'); V.vibrate(35);
   const bal = S.balance(c.id);
@@ -991,8 +1114,8 @@ function commit() {
   ui.view = 'customer'; ui.cid = c.id; ui.flash = 'e-' + e.id;
   render(); window.scrollTo({ top: 0 });
   toast(secs ? `${msg} · ${L.savedIn(secs)}` : msg, 'ok', { undo: e.id });
-  if (e.type === 'credit' && consentOn() && R.canRecord()) return askConsent(e, c, msg);
-  say(msg);
+  if (e.type === 'credit' && consentOn() && R.canRecord()) return askConsent(e, c, msg + warn);
+  say(msg + warn);
 }
 
 // ---- several entries in one sentence
@@ -1074,6 +1197,7 @@ function batchYes() {
 function commitBatch() {
   const list = flow.batch.list;
   const made = new Map();
+  const out = {};
   const saved = list.map(x => {
     let c = x.cid ? S.customer(x.cid) : null;
     if (!c) {
@@ -1081,7 +1205,10 @@ function commitBatch() {
       c = made.get(k) || S.addCustomer(x.newName, lang());
       made.set(k, c);
     }
-    return S.addEntry({ cid: c.id, type: x.type, amount: x.amount, items: x.items, lines: linesToSave(x), via: x.via, transcript: flow.batch.transcript });
+    const stockOut = x.type === 'credit' && x.bill ? S.tracked(stockDelta(x.bill.lines, cat())) : null;
+    const e = S.addEntry({ cid: c.id, type: x.type, amount: x.amount, items: x.items, lines: linesToSave(x), via: x.via, transcript: flow.batch.transcript, stockOut });
+    if (stockOut) for (const [id, q] of Object.entries(stockOut)) out[id] = (out[id] || 0) + q;
+    return e;
   });
   closeSheet();
   V.chime('ok'); V.vibrate(35);
@@ -1090,7 +1217,7 @@ function commitBatch() {
   ui.view = 'home'; ui.flash = [...new Set(saved.map(e => 'c-' + e.cid))];
   render(); window.scrollTo({ top: 0 });
   toast(secs ? `${msg} · ${L.savedIn(secs)}` : msg, 'ok', { undo: saved.map(e => e.id).join(',') });
-  say(msg);
+  say(msg + lowWarnText(out));
 }
 
 // ---- who owes the most / the longest
@@ -1317,6 +1444,24 @@ const actions = {
   's-voice': el => { el.setAttribute('aria-checked', el.getAttribute('aria-checked') !== 'true'); },
   's-consent': el => { el.setAttribute('aria-checked', el.getAttribute('aria-checked') !== 'true'); },
   'price-list': () => openPriceList(),
+  stock: () => openStock(false),
+  trends: () => openTrends('week'),
+  'trend-period': el => openTrends(el.dataset.p),
+  'send-order': () => sendOrder(),
+  'undo-sale': el => {
+    $('#toast').classList.remove('on');
+    const sale = S.removeSale(el.dataset.id);
+    if (!sale) return;
+    V.chime('undo'); render();
+    const m = L.undone(`${L.cashLbl} ${money(sale.total)}`); toast(m, 'warn'); say(m);
+  },
+  'undo-stock': () => {
+    $('#toast').classList.remove('on');
+    if (!flow.lastStock) return;
+    S.adjustStock(flow.lastStock, -1); flow.lastStock = null;
+    V.chime('undo'); render();
+    const m = L.undone(L.stockTitle); toast(m, 'warn'); say(m);
+  },
   'pl-save': () => {
     const c = cat();
     document.querySelectorAll('.price-in').forEach(inp => {

@@ -20,7 +20,7 @@ export function load() {
   const saved = safeGet();
   state = saved && saved.version === 1 ? saved : seedState();
   // Ledgers saved by an older version lack the newer fields.
-  for (const [k, v] of Object.entries({ remindAmt: {}, unmatched: [], items: [], prices: {}, reminded: {} })) if (!state[k]) state[k] = v;
+  for (const [k, v] of Object.entries({ remindAmt: {}, unmatched: [], items: [], prices: {}, reminded: {}, stock: {}, sales: [] })) if (!state[k]) state[k] = v;
   if (!saved) persist();
   return state;
 }
@@ -90,10 +90,11 @@ export function addCustomer({ name, latin }, lang) {
   return c;
 }
 
-export function addEntry({ cid, type, amount, items, lines, via, transcript, at }) {
+export function addEntry({ cid, type, amount, items, lines, via, transcript, at, stockOut }) {
   const s = get();
   const e = { id: 'e' + (++s.seq), cid, type, amount, items: items || [], at: at || Date.now(), via: via || 'voice', transcript: transcript || '' };
   if (lines && lines.length) e.lines = lines;
+  if (stockOut && Object.keys(stockOut).length) { e.stockOut = stockOut; adjustStock(stockOut, -1); }
   s.entries.push(e);
   persist();
   return e;
@@ -110,6 +111,7 @@ export function removeEntry(id) {
   const s = get();
   const i = s.entries.findIndex(x => x.id === id);
   const [gone] = i >= 0 ? s.entries.splice(i, 1) : [null];
+  if (gone && gone.stockOut) adjustStock(gone.stockOut, +1);
   // A brand-new customer whose only entry was undone goes too.
   const owner = gone && s.customers.find(c => c.id === gone.cid);
   if (owner && owner.added && !s.entries.some(e => e.cid === gone.cid)) {
@@ -154,7 +156,7 @@ export function addItem({ name, latin, unit, price }) {
   const s = get();
   const k = key(latin || name);
   let it = s.items.find(i => key(i.latin || i.name) === k);
-  if (it) { Object.assign(it, { unit: unit || it.unit, price }); persist(); return it; }
+  if (it) { Object.assign(it, { unit: unit || it.unit, price: price === null || price === undefined ? it.price : price }); persist(); return it; }
   it = { id: 'i' + Date.now().toString(36) + s.items.length, name, latin: latin || (isDevanagari(name) ? displayLatin(name) : name), unit: unit || 'piece', price, words: [name, latin].filter(Boolean) };
   s.items.push(it); persist();
   return it;
@@ -167,4 +169,36 @@ export function typicalCredit(id) {
   const xs = get().entries.filter(e => e.cid === id && e.type === 'credit').map(e => e.amount).sort((a, b) => a - b);
   if (xs.length < 3) return null;
   return xs[Math.floor(xs.length / 2)];
+}
+
+// ---- stock and cash sales
+const r3 = n => Math.round(n * 1000) / 1000;
+/** Move stock: sign -1 for a sale, +1 for stock coming in. Only items the shop tracks change on a sale. */
+export function adjustStock(delta, sign) {
+  const s = get();
+  for (const [id, q] of Object.entries(delta || {})) {
+    if (s.stock[id] === undefined) { if (sign > 0) s.stock[id] = 0; else continue; }
+    s.stock[id] = r3(Math.max(0, s.stock[id] + sign * q));
+  }
+  persist();
+}
+/** The part of a stock change that applies to tracked items. */
+export function tracked(delta) {
+  const s = get();
+  return Object.fromEntries(Object.entries(delta || {}).filter(([id]) => s.stock[id] !== undefined));
+}
+export function addSale({ lines, total, stockOut }) {
+  const s = get();
+  const sale = { id: 's' + Date.now().toString(36) + s.sales.length, at: Date.now(), lines, total, stockOut: stockOut || {} };
+  s.sales.push(sale);
+  adjustStock(sale.stockOut, -1);
+  return sale;
+}
+export function removeSale(id) {
+  const s = get();
+  const sale = s.sales.find(x => x.id === id);
+  if (!sale) return null;
+  s.sales = s.sales.filter(x => x.id !== id);
+  adjustStock(sale.stockOut, +1);
+  return sale;
 }
