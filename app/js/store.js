@@ -202,3 +202,5 @@ export function removeSale(id) {
   adjustStock(sale.stockOut, +1);
   return sale;
 }
+
+export function setPhone(id, phone) { const c = customer(id); if (c) { c.phone = phone; persist(); } return c; }

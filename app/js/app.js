@@ -202,6 +202,7 @@ function viewCustomer() {
       ${avatar(c, 'lg')}
       <div class="who">${esc(nm(c))}</div>
       ${c.note ? `<div class="note">${esc(lang() === 'en' ? c.noteLatin || c.note : c.note)}</div>` : ''}
+      ${c.phone ? `<div class="note num">${esc(fmtPhone(c.phone))}</div>` : ''}
       <div class="big num ${bal === 0 ? 'zero' : bal < 0 ? 'adv' : ''}" data-flash="bal">${bal === 0 ? esc(L.noDue) : money(bal)}${bal < 0 ? ' ' + esc(L.advance) : ''}</div>
       ${bal > 0 ? `<div class="since">${esc(L.since(days || 0))}${r !== null ? ' · ' + esc(r === 0 ? L.remindedToday : L.remindedAgo(r)) : ''}</div>
       <button class="btn whatsapp full" data-act="remind-one" data-id="${c.id}">${icon('send', 22)}${esc(L.remindSingle)}</button>` : ''}
@@ -263,7 +264,8 @@ function reminderText(c, bal) {
 }
 function openWhatsApp(c) {
   const text = reminderText(c, S.balance(c.id));
-  const phone = (c.phone || '').replace(/\D/g, '');
+  let phone = (c.phone || '').replace(/\D/g, '');
+  if (phone.length === 10) phone = '91' + phone;
   window.open(`https://wa.me/${phone}?text=${encodeURIComponent(text)}`, '_blank', 'noopener');
   S.markReminded(c.id, S.balance(c.id));
 }
@@ -444,6 +446,20 @@ function handleParsed(p, via) {
       return resolveBatch();
     case 'top_due': flow.failures = 0; return showTop(p.mode);
     case 'upi_received': flow.failures = 0; return handleUpi(p);
+    case 'remind_one':
+      flow.failures = 0;
+      if (p.customer) return showRemindOne(p.customer);
+      flow.pending = { purpose: 'remind', candidates: p.candidates, via }; return askChoice();
+    case 'set_phone':
+      flow.failures = 0;
+      flow.pending = { purpose: 'phone', phone: p.phone || null, cid: p.customer ? p.customer.id : null, newName: p.newName, candidates: p.candidates || [], via };
+      if (!p.customer && p.candidates.length > 1) return askChoice();
+      return askPhone();
+    case 'set_lang': flow.failures = 0; return switchLang(p.lang);
+    case 'counter':
+      flow.failures = 0;
+      if (p.mode === 'off') { if (counter.on) return stopCounter(); return say(L.counterOff); }
+      return counter.on ? say(L.counterOnSay) : startCounter();
     case 'stock_in': flow.failures = 0; return stockIn(p);
     case 'cash_sale':
       flow.failures = 0;
@@ -715,6 +731,62 @@ function openTrends(period = 'week', spoken = false, least = false) {
     ${tr.slow.length ? `<h3 class="trend-h">${esc(L.slowItems)}</h3><ul class="rank slow">${tr.slow.map(itemRow).join('')}</ul>` : ''}
     ${tr.customers.length ? `<h3 class="trend-h">${esc(L.topCustomers)}</h3><ul class="rank">${tr.customers.slice(0, 3).map(custRow).join('')}</ul>` : ''}`, 'trends');
   if (spoken) say(trendSay(tr, least));
+}
+
+// ---- remind one person, phone numbers and language by voice
+const fmtPhone = ph => (ph && ph.length === 10 ? ph.slice(0, 5) + ' ' + ph.slice(5) : ph || '');
+const spokenPhone = ph => ph.slice(0, 5).split('').join(' ') + ', ' + ph.slice(5).split('').join(' ');
+function showRemindOne(c) {
+  const bal = S.balance(c.id);
+  if (bal <= 0) { const m = L.balanceSay(nm(c), bal, 0); toast(m); return say(m); }
+  openSheet(`<h2>${esc(L.remindOneTitle(nm(c)))}</h2>
+    <p class="preview-label">${esc(nm(c))}${c.phone ? ' · ' + esc(fmtPhone(c.phone)) : ''}</p>
+    <div class="preview">${esc(reminderText(c, bal))}</div>
+    ${c.phone ? '' : `<p class="sub" style="margin-top:10px">${esc(L.noPhone(firstWord(c)))}</p>`}
+    <div class="actions one"><button class="btn whatsapp full" data-act="remind-one" data-id="${c.id}">${icon('send', 22)}${esc(L.remindSingle)}</button></div>`, 'remind');
+  say(L.remindOneSay(nm(c), bal));
+}
+function askPhone() {
+  const p = flow.pending;
+  const c = p.cid ? S.customer(p.cid) : null;
+  const name = c ? nm(c) : p.newName ? (lang() === 'en' ? p.newName.latin : p.newName.name) : '';
+  if (!p.phone) {
+    if (c && c.phone) { const m = L.phoneSay(name, fmtPhone(c.phone)); toast(m); closeSheet(); return say(L.phoneSay(name, spokenPhone(c.phone))); }
+    const m = L.phoneAgain(firstWord(c) || name); toast(m, 'warn'); closeSheet(); return say(m);
+  }
+  openSheet(`<div class="confirm payment">
+      <p class="eyebrow">${esc(L.phoneTitle)}</p>
+      <div class="who">${c ? avatar(c) : `<span class="avatar new" aria-hidden="true">${esc(initial(name))}</span>`}
+        <div><div class="n">${esc(name)}</div>${c ? '' : `<span class="badge">${esc(L.newCustomer)}</span>`}</div></div>
+      <div class="amount"><strong class="num phone-num">${esc(fmtPhone(p.phone))}</strong></div>
+      ${earHTML(L.sayYesNo)}
+      <div class="actions"><button class="btn secondary" data-act="confirm-no">${icon('close', 24, 2.4)}${esc(L.no)}</button>
+        <button class="btn success" data-act="phone-yes">${icon('check', 26, 2.6)}${esc(L.yes)}</button></div></div>`, 'phone');
+  const handler = (alts) => {
+    const yn = parseYesNo(alts[0]) || alts.map(parseYesNo).find(Boolean) || null;
+    if (yn === 'yes') return savePhone();
+    if (yn === 'no') return confirmNo();
+  };
+  sayThenListen(L.phoneAsk(name, spokenPhone(p.phone)), handler, L.sayYesNo);
+}
+function savePhone() {
+  const p = flow.pending;
+  if (!p || p.purpose !== 'phone' || !p.phone) return;
+  let c = p.cid ? S.customer(p.cid) : null;
+  if (!c) c = S.addCustomer(p.newName, lang());
+  S.setPhone(c.id, p.phone);
+  closeSheet();
+  V.chime('ok');
+  ui.view = 'customer'; ui.cid = c.id; render(); window.scrollTo({ top: 0 });
+  const m = L.phoneSaved(nm(c)); toast(m); say(m);
+}
+function switchLang(to) {
+  if (!LANGS[to]) return;
+  S.setPref('lang', to);
+  L = t(to);
+  closeSheet();
+  render();
+  toast(L.langNow); say(L.langNow);
 }
 
 // ---- UPI soundbox: who paid?
@@ -1025,7 +1097,7 @@ function askChoice() {
     return `<button class="option" data-act="choose" data-i="${i}"><span class="no">${i + 1}</span>
       <span class="info"><span class="name">${esc(nm(c))}</span><span class="meta">${esc(meta)}</span></span><span class="amt num">${bal ? money(bal) : '—'}</span></button>`;
   }).join('');
-  const canAdd = p.purpose !== 'view';
+  const canAdd = p.purpose !== 'view' && p.purpose !== 'remind';
   openSheet(`<h2>${esc(L.whichOne(given))}</h2>
     ${earHTML(L.whichHint)}
     <div class="options">${optsHTML}
@@ -1047,6 +1119,8 @@ function choose(i) {
   const p = flow.pending;
   const c = p.candidates[i];
   if (p.purpose === 'view') { closeSheet(); return showBalance(c); }
+  if (p.purpose === 'remind') { closeSheet(); return showRemindOne(c); }
+  if (p.purpose === 'phone') { p.cid = c.id; p.candidates = []; return askPhone(); }
   p.cid = c.id; p.candidates = [];
   proceed();
 }
@@ -1482,6 +1556,7 @@ const actions = {
   's-voice': el => { el.setAttribute('aria-checked', el.getAttribute('aria-checked') !== 'true'); },
   's-consent': el => { el.setAttribute('aria-checked', el.getAttribute('aria-checked') !== 'true'); },
   'price-list': () => openPriceList(),
+  'phone-yes': () => { cancelListening(); V.stopSpeaking(); savePhone(); },
   xray: el => {
     flow.xray = !flow.xray;
     const box = $('#xray');

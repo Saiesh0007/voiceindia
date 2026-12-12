@@ -129,6 +129,15 @@ const LEAST = set(['kam', 'कम', 'least', 'sabsekam', 'kami', 'कमी']);
 const WEEK = set(['hafta', 'hafte', 'हफ़्ते', 'हफ्ते', 'हफ़्ता', 'हफ्ता', 'week', 'saptah', 'सप्ताह', 'aathvada', 'आठवडा', 'आठवड्यात']);
 const MONTH = set(['mahina', 'mahine', 'महीना', 'महीने', 'month', 'mahinyat', 'महिन्यात', 'महिना']);
 const DAY = set(['aaj', 'आज', 'today', 'aajcha', 'आजचा']);
+// Phone numbers, language and counter mode by voice
+const PHONEW = set(['number', 'nambar', 'numbar', 'नंबर', 'नम्बर', 'mobile', 'मोबाइल', 'फ़ोन', 'फोन', 'contact', 'kramank', 'क्रमांक']);
+const LANG_WORDS = { mr: set(['marathi', 'मराठी', 'मराठीत']), hi: set(['hindi', 'हिंदी', 'हिन्दी']), en: set(['english', 'इंग्लिश', 'इंग्रजी', 'angrezi', 'अंग्रेज़ी', 'अंग्रेजी', 'inglish']) };
+const SPEAKW = set(['bolo', 'बोलो', 'boliye', 'बोलिए', 'baat', 'बात', 'language', 'bhasha', 'भाषा', 'mein', 'में', 'madhe', 'मध्ये', 'switch', 'change',
+  'badlo', 'बदलो', 'karo', 'करो', 'kar', 'कर', 'chalu', 'चालू', 'talk', 'speak', 'bola', 'बोला']);
+const COUNTERW = set(['counter', 'काउंटर', 'kaunter', 'soundbox', 'साउंडबॉक्स']);
+const ONW = set(['chalu', 'चालू', 'shuru', 'शुरू', 'on', 'start', 'karo', 'करो', 'kholo', 'खोलो']);
+const OFFW = set(['band', 'बंद', 'off', 'stop', 'ruko', 'रुको', 'bandh']);
+const DOUBLE = set(['double', 'dabal', 'डबल']), TRIPLE = set(['triple', 'tripal', 'ट्रिपल']);
 // "later" when asked whose payment it was
 const LATER = set(['baad', 'बाद', 'later', 'nantar', 'नंतर', 'skip']);
 // Mid-sentence self-corrections: "240... nahi nahi, 250"
@@ -204,7 +213,8 @@ const NOT_NAME = (k) => STOP.has(k) || CREDIT.has(k) || PAYMENT.has(k) || GIVE.h
   SUMMARY.has(k) || REMIND.has(k) || UNDO.has(k) || CURRENCY.has(k) || UNIT.has(k) || ITEM_BY_KEY.has(k) || YES.has(k) || NO.has(k) ||
   NUM.has(k) || MULT.has(k) || FRAC.has(k) || JOIN.has(k) || SUPER.has(k) || OLDEST.has(k) || CORRECTION.has(k) || CONNECT.has(k) ||
   FILLER.has(k) || PRAPT.has(k) || UPI_APP.has(k) || PRICE.has(k) || NEWW.has(k) || ITEMW.has(k) || UNIT.has(k) ||
-  STOCK_IN.has(k) || CASH.has(k) || STOCKQ.has(k) || SALE.has(k) || WEEK.has(k) || MONTH.has(k);
+  STOCK_IN.has(k) || CASH.has(k) || STOCKQ.has(k) || SALE.has(k) || WEEK.has(k) || MONTH.has(k) || PHONEW.has(k) || COUNTERW.has(k) ||
+  DOUBLE.has(k) || TRIPLE.has(k) || Object.values(LANG_WORDS).some(w => w.has(k));
 
 // ------------------------------------------------------------------ tokenise
 export function tokenize(text) {
@@ -499,6 +509,31 @@ function priceSetting(tokens, cls, groups, found, taken) {
   return { ...(item || { newItem }), price: pg.value, qty: qg ? qg.value : null, unit };
 }
 
+// ------------------------------------------------------------------ phone numbers
+// Digits as words, the way a number is read out: "नौ आठ सात…", "nine eight…", "नऊ आठ…"
+const DIGIT = new Map();
+[['zero', 'shunya', 'shoonya', 'sunya', 'शून्य', 'ज़ीरो', 'जीरो', 'सिफ़र', 'oh'], ['one', 'ek', 'एक'], ['two', 'do', 'don', 'दो', 'दोन'],
+  ['three', 'teen', 'तीन'], ['four', 'char', 'chaar', 'चार'], ['five', 'paanch', 'panch', 'paach', 'पाँच', 'पांच', 'पाच'],
+  ['six', 'chhah', 'chhe', 'cheh', 'saha', 'छह', 'छः', 'सहा'], ['seven', 'saat', 'सात'], ['eight', 'aath', 'आठ'],
+  ['nine', 'nau', 'nao', 'नौ', 'नऊ']].forEach((words, d) => words.forEach(w => DIGIT.set(key(w), d)));
+
+/** A 10-digit Indian mobile number said or written in the sentence, or null. */
+export function phoneIn(text) {
+  const toks = tokenize(text);
+  let digits = '', repeat = 1;
+  for (const t of toks) {
+    const raw = t.raw.replace(/^\+/, '');
+    if (/^\d+$/.test(raw)) { digits += raw.repeat(repeat === 1 || raw.length > 1 ? 1 : repeat); repeat = 1; continue; }
+    if (DOUBLE.has(t.key)) { repeat = 2; continue; }
+    if (TRIPLE.has(t.key)) { repeat = 3; continue; }
+    const d = DIGIT.has(t.key) ? DIGIT.get(t.key) : NUM.has(t.key) && NUM.get(t.key) < 10 ? NUM.get(t.key) : null;
+    if (d !== null) { digits += String(d).repeat(repeat); repeat = 1; }
+  }
+  if (digits.length === 12 && digits.startsWith('91')) digits = digits.slice(2);
+  if (digits.length === 11 && digits.startsWith('0')) digits = digits.slice(1);
+  return /^[6-9]\d{9}$/.test(digits) ? digits : null;
+}
+
 // ------------------------------------------------------------------ main parse
 /** Parse one plain command: no corrections, one entry. */
 function parseSimple(text, customers) {
@@ -549,9 +584,16 @@ function parseSimple(text, customers) {
   const summary = has(SUMMARY);
   const customer = match.best;
 
-  let intent = 'unknown', explicit = false, mode, price = null;
+  let intent = 'unknown', explicit = false, mode, price = null, phone = null, langTo = null;
   const noPerson = !customer && match.candidates.length < 2;
-  if (undo) { intent = 'undo'; explicit = true; }
+  const person = customer || match.candidates.length > 1 || newName;
+  const langHit = Object.keys(LANG_WORDS).find(l => has(LANG_WORDS[l]));
+  // Any "<name> ka number …" is about the phone, never an amount; a short number is asked again.
+  if (has(PHONEW) && person) { intent = 'set_phone'; explicit = true; phone = phoneIn(text); }
+  else if (langHit && noPerson && !groups.length && (has(SPEAKW) || tokens.length <= 2)) { intent = 'set_lang'; explicit = true; langTo = langHit; }
+  else if (has(COUNTERW) && noPerson && !groups.length) { intent = 'counter'; explicit = true; mode = has(OFFW) ? 'off' : 'on'; }
+  else if (remind && amount === null && (customer || match.candidates.length > 1)) { intent = 'remind_one'; explicit = true; }
+  else if (undo) { intent = 'undo'; explicit = true; }
   else if (remind && amount === null) { intent = 'send_reminders'; explicit = true; }
   else if (priceWords && noPerson && (price = priceSetting(tokens, cls, groups, known, taken))) { intent = 'set_price'; explicit = true; }
   else if (has(PRICE) && noPerson && !groups.length && known.length) { intent = 'ask_price'; explicit = true; price = { id: known[0].id }; }
@@ -594,7 +636,7 @@ function parseSimple(text, customers) {
     amount,
     customer: customer || null,
     candidates: customer ? [] : match.candidates,
-    newName: customer || match.candidates.length || ['top_due', 'upi_received', 'set_price', 'ask_price', 'stock_in', 'cash_sale', 'sales_trend', 'stock_query'].includes(intent) ? null : newName,
+    newName: customer || match.candidates.length || ['top_due', 'upi_received', 'set_price', 'ask_price', 'stock_in', 'cash_sale', 'sales_trend', 'stock_query', 'set_lang', 'counter'].includes(intent) ? null : newName,
     items,
     lines,
     confidence: Math.min(1, Math.round(confidence * 100) / 100),
@@ -604,6 +646,8 @@ function parseSimple(text, customers) {
   };
   if (mode) out.mode = mode;
   if (price) out.price = price;
+  if (phone) out.phone = phone;
+  if (langTo) out.lang = langTo;
   // How it decided, for the "कैसे समझा?" panel: the words behind each part.
   const said = idx => idx.map(i => tokens[i].raw).join(' ');
   const hits = set => tokens.filter(t => set.has(t.key)).map(t => t.raw);
@@ -765,7 +809,7 @@ export function parseCommand(text, customers) {
 
 /** Pick the best parse among recogniser alternatives (N-best list). */
 export function parseBest(alternatives, customers) {
-  const rank = { multi: 4, upi_received: 3, set_price: 2, ask_price: 2, stock_in: 3, cash_sale: 3, sales_trend: 2, stock_query: 2, add_credit: 3, add_payment: 3, check_balance: 2, daily_summary: 2, top_due: 2, send_reminders: 2, undo: 2, unknown: 0 };
+  const rank = { multi: 4, set_phone: 3, remind_one: 3, set_lang: 2, counter: 2, upi_received: 3, set_price: 2, ask_price: 2, stock_in: 3, cash_sale: 3, sales_trend: 2, stock_query: 2, add_credit: 3, add_payment: 3, check_balance: 2, daily_summary: 2, top_due: 2, send_reminders: 2, undo: 2, unknown: 0 };
   let best = null, bestScore = -1, bestIdx = 0;
   const heard = [];
   alternatives.filter(Boolean).forEach((t, i) => {

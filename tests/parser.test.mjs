@@ -452,3 +452,31 @@ test('demo data has a month of sales and some stock', () => {
   const t = trends({ entries: s.entries, sales: s.sales, catalog: buildCatalog(), stock: s.stock }, 'week', Date.UTC(2026, 11, 13, 12));
   assert.ok(t.change > 0, 'this week is busier than the last');
 });
+
+// ------------------------------------------------------------------ the rest by voice
+
+test('remind one person, phone numbers, language, counter mode', () => {
+  let r = p('सुनीता को रिमाइंडर भेजो');
+  assert.equal(r.intent, 'remind_one');
+  assert.equal(r.customer.latin, 'Sunita didi');
+  assert.equal(p('Ramesh ko reminder bhejo').candidates.length, 2);
+  assert.equal(p('sabko reminder bhej do').intent, 'send_reminders');
+  for (const t of ['सुनीता का नंबर 98765 43210', 'Sunita ka number 9876543210', 'Sunita ka mobile plus 91 98765 43210',
+    'सुनीता दीदी का नंबर नौ आठ सात छह पाँच चार तीन दो एक शून्य', 'सुनीता ताईंचा नंबर नऊ आठ सात सहा पाच चार तीन दोन एक शून्य']) {
+    r = p(t);
+    assert.equal(r.intent, 'set_phone', t);
+    assert.equal(r.phone, '9876543210', t);
+    assert.equal(r.customer.latin, 'Sunita didi', t);
+  }
+  assert.equal(p('Asha tai ka number nine eight double seven six five four three two one').phone, '9877654321');
+  r = p('Sunita ka number 12345');
+  assert.equal(r.intent, 'set_phone', 'a short number is asked again, never saved as money');
+  assert.equal(r.phone, undefined);
+  assert.equal(p('Kavita ka number 9123456780').newName.latin, 'Kavita');
+  assert.equal(p('मराठी में बोलो').lang, 'mr');
+  assert.equal(p('English mein baat karo').lang, 'en');
+  assert.equal(p('hindi').lang, 'hi');
+  assert.equal(p('Sunita marathi hai').intent, 'check_balance', 'a language name about a person is not a switch');
+  assert.equal(p('काउंटर मोड चालू करो').mode, 'on');
+  assert.equal(p('counter mode band karo').mode, 'off');
+});
