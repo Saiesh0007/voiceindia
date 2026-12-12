@@ -396,6 +396,7 @@ const toPending = (p, via) => ({
   fixes: p.fixes || [],
   lines: (p.lines || []).map(l => ({ ...l })),
   trace: p.trace || null,
+  full: !!p.full,
   heard: p.heard || null,
   picked: p.picked || 0,
   via
@@ -421,6 +422,7 @@ function xrayRows(x, name) {
     rows.push(xrRow(L.xrayNumbers, t.numbers.map(n => `<div>“${esc(n.said)}” → <b>${n.role === 'qty' ? esc(fmtQty(n.value)) : money(n.value)}</b> <small>${esc(L.xrayRole[n.role])}</small></div>`).join('')));
   }
   if (x.fromBill) rows.push(xrRow(L.xrayAmount, esc(L.xrayBill)));
+  if (x.fullClear) rows.push(xrRow(L.xrayAmount, esc(L.xrayFull(money(x.amount)))));
   if (t.items.length) rows.push(xrRow(L.xrayItems, t.items.map(i => `<div>“${esc(i.said)}” → ${esc(i.id ? itemName(i.id) : L.newItem)}</div>`).join('')));
   const words = x.type === 'credit' ? t.signals.credit : t.signals.payment;
   rows.push(xrRow(L.xrayType, words.length
@@ -504,6 +506,17 @@ function proceed() {
     return saveCash();
   }
   if (!p.cid && !p.newName) return p.candidates && p.candidates.length > 1 ? askChoice() : askName();
+  // "Sunita ne poora hisaab chukta kar diya": the amount is whatever she owes now
+  if (p.full && p.type === 'payment' && (p.amount === null || p.amount === undefined)) {
+    const c = p.cid ? S.customer(p.cid) : null;
+    const bal = c ? S.balance(c.id) : 0;
+    if (bal > 0) { p.amount = bal; p.fullClear = true; }
+    else {
+      closeSheet(); flow.pending = null;
+      const m = c ? L.balanceSay(nm(c), bal, 0) : L.notFound(lang() === 'en' ? p.newName.latin : p.newName.name);
+      toast(m, 'warn'); return say(m);
+    }
+  }
   const ask = itemToAsk(p);
   if (ask) return askItemPrice(ask);
   refreshBill(p);
@@ -1140,6 +1153,7 @@ function showConfirm() {
   const after = before + (p.type === 'credit' ? p.amount : -p.amount);
   const items = itemsSaid(p);
   const bill = billHTML(p);
+  const fullClear = p.fullClear && p.type === 'payment' && p.amount === before;
   const stageBig = p.bigAsked && !p.bigOk;
   const fix = fixLine(p, name);
   openSheet(`<div class="confirm ${p.type}">
@@ -1151,6 +1165,7 @@ function showConfirm() {
       ${bill || (items.length ? `<div class="items">${items.map(i => `<span>${esc(i)}</span>`).join('')}</div>` : '')}
       <div class="bal-line"><span>${esc(L.balance)}</span><span class="num">${money(before)} → <b>${money(after)}</b></span></div>
       ${fix ? `<p class="fixed">${icon('check', 16, 2.6)}<span>${esc(L.corrected)}: <s>${esc(fix.from)}</s> → <b>${esc(fix.to)}</b></span></p>` : ''}
+      ${fullClear ? `<p class="fixed">${icon('check', 16, 2.6)}<span>${esc(L.fullNote)}</span></p>` : ''}
       ${p.transcript && p.via !== 'hand' ? `<p class="said">${esc(L.youSaid)}: <q>${esc(p.transcript)}</q></p>` : ''}
       ${stageBig ? `<div class="warn">${icon('alert', 22)}<span>${esc(L.big(money(p.amount)))}</span></div>` : ''}
       ${earHTML(L.sayYesNo)}
@@ -1174,6 +1189,7 @@ function showConfirm() {
   let line = stageBig ? L.big(money(p.amount)) : L.readback({ type: p.type, name, amount: p.amount, items, isNew: !c });
   // Say the correction back once: "ठीक है, ₹240 नहीं, ₹250।"
   if (fix && !stageBig && !p.fixSaid) { line = L.fixSay(fix.from, fix.to) + line; p.fixSaid = true; }
+  if (fullClear && !stageBig) line = L.fullPrefix + line;
   sayThenListen(line, handler, L.sayYesNo);
 }
 

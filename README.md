@@ -55,6 +55,7 @@ Other things you can say:
 | सुनीता नहीं, आशा ताई का 300 · रमेश सोनी का 500 उधार नहीं, जमा | The same works for the person, for credit vs payment, and for items (*"आटा नहीं, चावल"*) |
 | सुनीता दीदी का 240 उधार और रमेश सोनी ने 500 जमा किए, और फ़ातिमा बी का 80 | Several entries in one breath: one card lists all three with balances, one "हाँ" saves them, one Undo removes them |
 | सबसे ज़्यादा बाकी किसका है? · सबसे पुराना बाकी किसका है? | Says who owes the most (or longest), shows the top three and offers a WhatsApp reminder |
+| सुनीता ने पूरा हिसाब चुकता कर दिया · Sunita paid everything | A payment of everything owed: fills in her current balance (₹900) instead of asking how much, reads it back as *"पूरा बाकी"*, and settles her account after "हाँ". If nothing is owed, it says so |
 | *(during read-back)* नहीं, 350 | Corrects the amount and reads it back again |
 | सुनीता को रिमाइंडर भेजो · सुनीता का नंबर 98765 43210 | A reminder for one person, ready to send with one tap (browsers only open WhatsApp after a tap). A number said digit by digit, in figures or words, in Hindi, Marathi or English, is read back and saved, and reminders then go straight to that person |
 | मराठी में बोलो · काउंटर मोड चालू करो | Switches language, or counter mode on and off, by voice |
@@ -125,7 +126,7 @@ Everything runs in the browser. There is **no backend and no AI API**, so it cos
 node --test tests/parser.test.mjs tests/offscript.test.mjs
 ```
 
-There are 43 tests, including **177 off-script sentences** (plain English, messy Hinglish, fillers, wrong word order, unknown names, small talk) in [tests/offscript.test.mjs](tests/offscript.test.mjs). The other 41 cover Hindi, Marathi, Hinglish and English sentences: number words, two customers with the same name, quantities vs amounts, payment vs credit, self-corrections, several entries in one sentence, "who owes the most", items, quantities and prices, UPI soundbox matching, stock and sales trends, yes/no replies and the demo data. CI also builds the Docker image and checks that it serves the app.
+There are 44 tests, including **177 off-script sentences** (plain English, messy Hinglish, fillers, wrong word order, unknown names, small talk) in [tests/offscript.test.mjs](tests/offscript.test.mjs). The other 41 cover Hindi, Marathi, Hinglish and English sentences: number words, two customers with the same name, quantities vs amounts, payment vs credit, self-corrections, several entries in one sentence, "who owes the most", items, quantities and prices, UPI soundbox matching, stock and sales trends, yes/no replies and the demo data. CI also builds the Docker image and checks that it serves the app.
 
 ## Project layout
 

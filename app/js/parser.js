@@ -89,6 +89,10 @@ const ARRIVED = set(['a', 'aaya', 'aaye', 'aayi', 'aagaya', 'aagaye', 'आया
 // "Sunita ka 200 kaat do / cut karo / kam karo": take it off the balance
 const REDUCE = set(['kaat', 'kat', 'kato', 'kaato', 'katdo', 'काट', 'काटो', 'cut', 'ghatao', 'घटाओ', 'minus', 'reduce', 'less']);
 const ME = set(['i', 'maine', 'मैंने', 'मी']);
+// "Sunita ne poora hisaab chukta kar diya": paid everything owed, so the amount is the balance
+const FULL = set(['poora', 'pura', 'poore', 'pure', 'पूरा', 'पूरे', 'पूरी', 'saara', 'sara', 'saare', 'sare', 'सारा', 'सारे', 'sab', 'सब', 'all',
+  'everything', 'full', 'total', 'entire', 'whole', 'poorn', 'purn', 'पूर्ण', 'संपूर्ण', 'sagle', 'sagla', 'सगळे', 'सगळा', 'सगळं', 'pending']);
+const CLEARW = set(['chukta', 'चुकता', 'clear', 'cleared', 'settle', 'settled', 'saaf', 'saf', 'साफ़', 'साफ', 'nil', 'khatam', 'खत्म', 'ख़त्म']);
 // "daal do" is "put it in", not dal
 const PUT = set(['do', 'dena', 'diya', 'dijiye', 'de', 'दो', 'देना', 'दिया', 'दीजिए', 'दे', 'dena']);
 const GENITIVE = set(['ka', 'ki', 'ke', 'का', 'की', 'के', 'cha', 'chi', 'che', 'chya', 'चा', 'ची', 'चे', 'च्या', 'for']);
@@ -581,6 +585,9 @@ function parseSimple(text, customers) {
   const remind = has(REMIND);
   const question = has(QUESTION);
   const strongQ = keys.some(k => QUESTION.has(k) && !WEAKQ.has(k));
+  const personSaid = !!(match.best || match.candidates.length > 1 || newName);
+  const fullPay = amount === null && personSaid && !lines.length &&
+    (has(CLEARW) || (has(FULL) && (has(PAYMENT) || has(GIVE) || (!lines.length && has(ARRIVED)))));
   const summary = has(SUMMARY);
   const customer = match.best;
 
@@ -607,6 +614,7 @@ function parseSimple(text, customers) {
   else if (amount !== null && !customer && match.candidates.length < 2 && (has(PRAPT) || (has(UPI_APP) && has(PAYMENT)))) {
     intent = 'upi_received'; explicit = true;
   }
+  else if (fullPay) { intent = 'add_payment'; explicit = true; mode = 'full'; }
   else if (amount === null && has(SUPER) && !customer && match.candidates.length < 2) {
     intent = 'top_due'; explicit = true; mode = has(OLDEST) ? 'oldest' : 'most';
   }
@@ -647,6 +655,7 @@ function parseSimple(text, customers) {
   if (mode) out.mode = mode;
   if (price) out.price = price;
   if (phone) out.phone = phone;
+  if (mode === 'full') { delete out.mode; out.full = true; }
   if (langTo) out.lang = langTo;
   // How it decided, for the "कैसे समझा?" panel: the words behind each part.
   const said = idx => idx.map(i => tokens[i].raw).join(' ');

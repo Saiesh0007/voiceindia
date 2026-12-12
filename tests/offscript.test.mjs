@@ -66,7 +66,7 @@ const CASES = [
   ['Sunita ka 200 kam karo', 'add_payment', 200, 'Sunita didi'],
   ['Sunita ke 200 kaat do', 'add_payment', 200, 'Sunita didi'],
   ['Sunita ka 200 cut karo', 'add_payment', 200, 'Sunita didi'],
-  ['Sunita ne poora hisaab chukta kar diya', 'check_balance', null, 'Sunita didi'],
+  ['Sunita ne poora hisaab chukta kar diya', 'add_payment', null, 'Sunita didi'],
   ['Fatima bi ka 180 likh lo', 'add_credit', 180, 'Fatima bi'],
   ['Fatima ji ko 180 ka maal diya', 'add_credit', 180, 'Fatima bi'],
   ['bhaiya Vikas ka 50 aur likhna', 'add_credit', 50, 'Vikas'],

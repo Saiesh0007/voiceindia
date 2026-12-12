@@ -480,3 +480,20 @@ test('remind one person, phone numbers, language, counter mode', () => {
   assert.equal(p('काउंटर मोड चालू करो').mode, 'on');
   assert.equal(p('counter mode band karo').mode, 'off');
 });
+
+test('"paid everything" means the full balance, not a question', () => {
+  for (const t of ['Sunita ne poora hisaab chukta kar diya', 'Sunita ne saara udhaar de diya', 'Sunita paid everything', 'Sunita paid in full',
+    'Ganesh settled his dues', 'Vikas ka hisaab clear ho gaya', 'विकास ने पूरा हिसाब चुका दिया', 'सुनीता का सारा बाकी आ गया',
+    'मोहन जी का हिसाब साफ़', 'आशा ताईंनी पूर्ण पैसे दिले', 'गणेशने सगळे पैसे भरले', 'Sunita ne sab paise de diye']) {
+    const r = p(t);
+    assert.equal(r.intent, 'add_payment', t);
+    assert.equal(r.full, true, t);
+    assert.equal(r.amount, null, t);
+  }
+  assert.equal(p('Ramesh ne poora hisaab chukta kiya').candidates.length, 2);
+  // still what they were
+  assert.equal(p('Vikas cleared 650').full, undefined);
+  assert.equal(p('Vikas cleared 650').amount, 650);
+  assert.equal(p('Sunita ka poora hisaab batao').intent, 'check_balance');
+  assert.equal(p('Sunita ne 500 diye').full, undefined);
+});

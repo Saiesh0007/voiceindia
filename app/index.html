@@ -24,5 +24,15 @@
   <div id="live" class="sr-only" aria-live="assertive"></div>
   <noscript>Bolo Khata needs JavaScript.</noscript>
   <script type="module" src="js/app.js"></script>
+  <script>
+    // If the app's files didn't arrive (weak signal), say so instead of showing a blank screen.
+    setTimeout(function () {
+      var app = document.getElementById('app');
+      if (app && !app.children.length) {
+        app.innerHTML = '<div class="load-fail"><h1>बोलो खाता</h1><p>ऐप पूरा लोड नहीं हुआ। इंटरनेट देखकर फिर से खोलें।<br>The app didn’t finish loading. Check the internet and try again.</p>' +
+          '<button onclick="location.reload()">फिर से कोशिश करें · Try again</button></div>';
+      }
+    }, 8000);
+  </script>
 </body>
 </html>
