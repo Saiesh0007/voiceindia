@@ -2,7 +2,7 @@
 // One core loop: speak -> understand -> read back -> "haan" -> saved.
 
 import * as S from './store.js';
-import { t, LANGS, money, dateLabel } from './i18n.js';
+import { t, LANGS, money, dateLabel, shortDate } from './i18n.js';
 import { parseBest, parseYesNo, parseAmount, parseChoice, parseName, parseLater, setCatalog } from './parser.js';
 import { priceLines, unitPrice, toBase } from './pricing.js';
 import { matchPayment } from './match.js';
@@ -152,6 +152,7 @@ function viewHome() {
   const dueIds = new Set(due.map(x => x.c.id));
   const settled = s.customers.filter(c => !dueIds.has(c.id));
   const anyToRemind = due.some(x => S.remindedDays(x.c.id) !== 0);
+  const weekly = weeklyDue();
   const lowN = lowStock(s.stock, cat()).length;
   const row = ({ c, bal, days }) => {
     const late = days !== null && days >= 21;
@@ -169,6 +170,10 @@ function viewHome() {
       </div>
     </header>
     ${counter.on ? `<button class="counter-bar" data-act="counter"><span class="rec"></span><span class="txt"><b>${esc(L.counter)}</b><span id="counter-text">${esc(L.counterHint)}…</span></span>${icon('stop', 22)}</button>` : ''}
+    ${weekly ? `<div class="weekly-card" role="status"><div class="txt"><b>${esc(L.weeklyTitle)}</b>
+        <span>${esc(L.weeklyLine(weekly.length, money(weekly.reduce((a, x) => a + x.bal, 0))))}</span></div>
+      <div class="acts"><button class="btn whatsapp" data-act="weekly-send">${icon('send', 20)}${esc(L.weeklySend)}</button>
+        <button class="link-btn" data-act="weekly-later">${esc(L.weeklyLater)}</button></div></div>` : ''}
     ${s.unmatched.length ? `<button class="unmatched-card" data-act="unmatched">${icon('alert', 20)}<span>${esc(L.unmatchedLine(s.unmatched.length, money(s.unmatched.reduce((a, u) => a + u.amount, 0))))}</span></button>` : ''}
     <section class="tiles" aria-label="${esc(L.today)}">
       <div class="tile udhaar" data-tile="credit"><span class="label">${icon('up', 18, 2.4)}${esc(L.todayCredit)}</span><strong class="num">${money(tt.credit)}</strong></div>
@@ -271,12 +276,68 @@ function upiLink(amount) {
   const q = new URLSearchParams({ pa: s.shop.upi, pn: s.shop.latin || s.shop.name, am: String(amount), cu: 'INR', tn: 'Bolo Khata' });
   return 'upi://pay?' + q.toString();
 }
+/**
+ * The reminder, laid out as an account statement (हिसाब पर्ची): shop, statement number, date, customer,
+ * every entry since the account was last clear (items itemised as quantity × rate = amount), the
+ * totals and the balance due, in the customer's language. The numbers always add up: any older
+ * entries left out are carried as the previous balance.
+ */
+const STATEMENT_MAX = 10; // the latest entries; older ones become the previous balance, so the message stays readable
 function reminderText(c, bal) {
   const s = S.get();
   const cl = c.lang && t(c.lang) ? c.lang : lang();
+  const LL = t(cl);
   const shop = cl === 'en' ? s.shop.latin || s.shop.name : s.shop.name;
   const name = cl === 'en' ? c.latin || c.name : c.name;
-  return t(cl).reminderMsg(name, bal, shop, s.shop.upi, upiLink(bal));
+  const list = s.entries.filter(e => e.cid === c.id).sort((x, y) => x.at - y.at);
+  let run = 0, start = 0;
+  list.forEach((e, i) => { const before = run; run += e.type === 'credit' ? e.amount : -e.amount; if (before <= 0 && run > 0) start = i; });
+  const shown = list.slice(start).slice(-STATEMENT_MAX); // since the balance last went from clear to owing
+  const credits = shown.filter(e => e.type === 'credit').reduce((x, e) => x + e.amount, 0);
+  const paid = shown.filter(e => e.type === 'payment').reduce((x, e) => x + e.amount, 0);
+  const opening = Math.round((bal - credits + paid) * 100) / 100;
+  const signed = n => (n < 0 ? '−' : '') + money(n);
+  const itemName_ = id => { const it = cat()[id]; return it ? it.name[cl] || it.name.hi : id; };
+  const item_ = l => {
+    const n = l.id ? itemName_(l.id) : l.newItem ? (cl === 'en' ? l.newItem.latin : l.newItem.name) : '';
+    if (l.worth) return LL.worthText(l.worth, n);
+    const what = l.qty === null || l.qty === undefined ? n : LL.lineText(fmtQty(l.qty), l.unit ? LL.unit[l.unit] || l.unit : '', n);
+    return l.price && l.total !== null && l.total !== undefined && l.qty !== null && l.qty !== undefined
+      ? `${what} × ${money(l.price)} = ${money(l.total)}` : what;
+  };
+  const shopPhone = ((API.session() || {}).user || {}).phone;
+  const now = new Date();
+  const no = `BK-${String(c.id).toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 8)}-${String(now.getFullYear()).slice(2)}${String(now.getMonth() + 1).padStart(2, '0')}${String(now.getDate()).padStart(2, '0')}`;
+  const rule = '──────────────';
+  const out = [
+    LL.billGreeting(name),
+    `*${shop}*`,
+    `${LL.billTitle} · ${LL.billNo} ${no}`,
+    `${LL.billDate}: ${shortDate(now.getTime(), cl)} ${now.getFullYear()}`,
+    `${LL.billCustomer}: ${name}${c.phone ? ` (${fmtPhone(c.phone)})` : ''}`,
+    shopPhone ? `${LL.billShopPhone}: ${fmtPhone(shopPhone)}` : '',
+    rule,
+    opening ? `${LL.billOpening}: ${signed(opening)}` : ''
+  ];
+  for (const e of shown) {
+    const when = shortDate(e.at, cl);
+    if (e.type === 'payment') { out.push(`${when} · ${LL.stmtPaid}${e.via === 'upi' ? ' (UPI)' : ''} · −${money(e.amount)}`); continue; }
+    out.push(`${when} · ${LL.stmtCredit} · ${money(e.amount)}`);
+    if (e.lines && e.lines.length) e.lines.forEach(l => out.push(`   ${item_(l)}`));
+    else if ((e.items || []).length) out.push(`   ${e.items.map(itemName_).join(', ')}`);
+  }
+  out.push(rule, `${LL.billTotalCredit}: ${money(credits)}`, `${LL.billTotalPaid}: ${money(paid)}`, `*${LL.billDue}: ${signed(bal)}*`);
+  if (s.shop.upi) out.push(`${LL.billPay}: ${s.shop.upi}`, upiLink(bal));
+  out.push(LL.billFooter);
+  return out.filter(Boolean).join('\n');
+}
+
+// ---- every 7 days, a prompt to remind everyone who owes and hasn't been reminded in a week
+const WEEK = 7 * 86400000;
+function weeklyDue() {
+  if (Date.now() - (S.get().weeklyAt || 0) < WEEK) return null;
+  const list = S.dueList().filter(x => { const d = S.remindedDays(x.c.id); return d === null || d >= 7; });
+  return list.length ? list : null;
 }
 function openWhatsApp(c) {
   const text = reminderText(c, S.balance(c.id));
@@ -1891,6 +1952,15 @@ const actions = {
   's-voice': el => { el.setAttribute('aria-checked', el.getAttribute('aria-checked') !== 'true'); },
   's-consent': el => { el.setAttribute('aria-checked', el.getAttribute('aria-checked') !== 'true'); },
   'price-list': () => openPriceList(),
+  'weekly-send': () => {
+    const list = weeklyDue() || [];
+    S.setPref('weeklyAt', Date.now());
+    openReminders(false);
+    ui.remind.picked = new Set(list.map(x => x.c.id)); // exactly the customers the prompt counted
+    render(); window.scrollTo({ top: 0 });
+    say(L.remindSay(list.length, list.reduce((a, x) => a + x.bal, 0)));
+  },
+  'weekly-later': () => { S.setPref('weeklyAt', Date.now() - WEEK + 86400000); render(); }, // ask again tomorrow
   'login-tab': el => { ui.login = { tab: el.dataset.tab, mode: 'login', error: '', busy: false }; render(); },
   'login-mode': el => { ui.login.mode = el.dataset.mode; ui.login.error = ''; render(); },
   // The server is unreachable (no internet, or not deployed yet): run the app as it was, offline, with the demo shop.

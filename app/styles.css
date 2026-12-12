@@ -445,3 +445,11 @@ svg { flex: none; }
 .portal .hero .who { color: var(--muted); font-weight: 600; }
 .portal .hero .btn { margin-top: 12px; }
 .portal .hero a.btn { display: flex; align-items: center; justify-content: center; gap: 8px; text-decoration: none; }
+
+/* ---- weekly reminder prompt */
+.weekly-card { margin: 0 16px 12px; padding: 14px; border-radius: 16px; background: var(--jama-tint); border: 1px solid var(--jama-line); display: grid; gap: 10px; }
+.weekly-card .txt { display: grid; gap: 2px; }
+.weekly-card .txt b { font: 700 17px/1.2 var(--display); color: var(--jama-deep); }
+.weekly-card .txt span { color: var(--ink); font-size: 15px; }
+.weekly-card .acts { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.weekly-card .btn { padding: 10px 14px; gap: 8px; }

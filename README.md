@@ -57,6 +57,8 @@ Other things you can say:
 | सबसे ज़्यादा बाकी किसका है? · सबसे पुराना बाकी किसका है? | Says who owes the most (or longest), shows the top three and offers a WhatsApp reminder |
 | सुनीता ने पूरा हिसाब चुकता कर दिया · Sunita paid everything | A payment of everything owed: fills in her current balance (₹900) instead of asking how much, reads it back as *"पूरा बाकी"*, and settles her account after "हाँ". If nothing is owed, it says so |
 | *(during read-back)* नहीं, 350 | Corrects the amount and reads it back again |
+| *(any reminder)* | WhatsApp gets an account statement (हिसाब पर्ची): shop, statement number, date, customer and shop phone, every entry since the account was last clear with items as quantity × rate = amount, totals and the balance due, in the customer's language, plus the UPI link. It's a statement of account, not a GST tax invoice |
+| *(every 7 days)* | The home screen offers to remind everyone who owes and hasn't been reminded in a week; one tap opens the list, each message one tap to send. "Remind me tomorrow" snoozes it a day |
 | सुनीता को रिमाइंडर भेजो · सुनीता का नंबर 98765 43210 | A reminder for one person, ready to send with one tap (browsers only open WhatsApp after a tap). A number said digit by digit, in figures or words, in Hindi, Marathi or English, is read back and saved, and reminders then go straight to that person |
 | मराठी में बोलो · काउंटर मोड चालू करो | Switches language, or counter mode on and off, by voice |
 | *(on any read-back card)* **कैसे समझा?** | Shows the working: every guess the mic offered and why one was used, the sound key that matched the name (*Suneeta → sunita → सुनीता दीदी*), which words became the amount or a quantity, and which words made it udhaar or jama. All on the phone, no AI API |

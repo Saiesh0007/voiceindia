@@ -161,6 +161,14 @@ const T = {
     custSay: (total, n) => (total > 0 ? `आपका कुल ${money(total)} बाकी है, ${n} दुकानों में।` : 'आपका कहीं कोई बाकी नहीं।'),
     custShopSay: (shop, bal) => (bal > 0 ? `${shop} में आपका ${money(bal)} बाकी है।` : bal < 0 ? `${shop} में आपका ${money(bal)} एडवांस है।` : `${shop} में हिसाब साफ़ है।`),
     offlineDemo: 'बिना लॉगिन डेमो चलाएँ', offlineDemoNote: 'डेमो मोड: बिना लॉगिन, हिसाब सिर्फ़ इसी फ़ोन में (बैकअप नहीं)।', syncLocal: 'डेमो मोड',
+    // the statement in a reminder, and the weekly reminder prompt
+    stmtTitle: (name, shop) => `नमस्ते ${name}, ${shop} में आपका हिसाब:`, stmtCredit: 'उधार', stmtPaid: 'जमा',
+    stmtMore: n => `…और ${n} पुरानी एंट्री`, stmtTotal: amt => `कुल बाकी: ${money(amt)}`, stmtPay: upi => `UPI से भेज सकते हैं: ${upi}`, stmtThanks: 'धन्यवाद!',
+    weeklyTitle: '7 दिन हो गए', weeklyLine: (n, amt) => `${n} ग्राहकों पर ${amt} बाकी है, जिन्हें 7 दिन से याद नहीं दिलाया।`,
+    weeklySend: 'सबको रिमाइंडर भेजें', weeklyLater: 'कल याद दिलाना',
+    billGreeting: name => `नमस्ते ${name},`, billTitle: 'हिसाब पर्ची', billNo: 'नं.', billDate: 'तारीख', billCustomer: 'ग्राहक',
+    billShopPhone: 'दुकान का फ़ोन', billOpening: 'पिछला बाकी', billTotalCredit: 'कुल उधार', billTotalPaid: 'कुल जमा', billDue: 'बाकी',
+    billPay: 'UPI से भेजें', billFooter: 'बोलो खाता से भेजा गया · धन्यवाद!',
     corrected: 'सुधारा', fixSay: (from, to) => `ठीक है, ${from} नहीं, ${to}। `,
     batchTitle: n => `${n} एंट्री लिखनी हैं?`,
     batchLine: r => r.type === 'credit' ? `${r.name}, ${money(r.amount)} उधार` : `${r.name} ने ${money(r.amount)} जमा किए`,
@@ -312,6 +320,13 @@ const T = {
     custSay: (total, n) => (total > 0 ? `तुमचे एकूण ${money(total)} बाकी आहेत, ${n} दुकानांमध्ये.` : 'तुमचे कुठेही काही बाकी नाही.'),
     custShopSay: (shop, bal) => (bal > 0 ? `${shop} मध्ये तुमचे ${money(bal)} बाकी आहेत.` : bal < 0 ? `${shop} मध्ये तुमचे ${money(bal)} ॲडव्हान्स आहेत.` : `${shop} मध्ये हिशोब पूर्ण आहे.`),
     offlineDemo: 'लॉगिनशिवाय डेमो चालवा', offlineDemoNote: 'डेमो मोड: लॉगिनशिवाय, हिशोब फक्त याच फोनमध्ये (बॅकअप नाही).', syncLocal: 'डेमो मोड',
+    stmtTitle: (name, shop) => `नमस्कार ${name}, ${shop} येथील तुमचा हिशोब:`, stmtCredit: 'उधार', stmtPaid: 'जमा',
+    stmtMore: n => `…आणि ${n} जुन्या नोंदी`, stmtTotal: amt => `एकूण बाकी: ${money(amt)}`, stmtPay: upi => `UPI ने पाठवू शकता: ${upi}`, stmtThanks: 'धन्यवाद!',
+    weeklyTitle: '7 दिवस झाले', weeklyLine: (n, amt) => `${n} ग्राहकांकडे ${amt} बाकी आहेत, ज्यांना 7 दिवसांत आठवण केली नाही.`,
+    weeklySend: 'सगळ्यांना आठवण पाठवा', weeklyLater: 'उद्या आठवण करा',
+    billGreeting: name => `नमस्कार ${name},`, billTitle: 'हिशोब पावती', billNo: 'क्र.', billDate: 'तारीख', billCustomer: 'ग्राहक',
+    billShopPhone: 'दुकानाचा फोन', billOpening: 'मागील बाकी', billTotalCredit: 'एकूण उधार', billTotalPaid: 'एकूण जमा', billDue: 'बाकी',
+    billPay: 'UPI ने पाठवा', billFooter: 'बोलो खाता मधून पाठवले · धन्यवाद!',
     corrected: 'दुरुस्त केलं', fixSay: (from, to) => `ठीक, ${from} नाही, ${to}. `,
     batchTitle: n => `${n} नोंदी लिहायच्या?`,
     batchLine: r => r.type === 'credit' ? `${r.name}, ${money(r.amount)} उधार` : `${r.name} यांनी ${money(r.amount)} जमा केले`,
@@ -463,6 +478,13 @@ const T = {
     custSay: (total, n) => (total > 0 ? `You owe ${money(total)} in total, across ${n} shops.` : 'You don’t owe anything anywhere.'),
     custShopSay: (shop, bal) => (bal > 0 ? `You owe ${money(bal)} at ${shop}.` : bal < 0 ? `You have ${money(bal)} in advance at ${shop}.` : `All settled at ${shop}.`),
     offlineDemo: 'Try the demo without logging in', offlineDemoNote: 'Demo mode: no login, the khata stays on this phone (no backup).', syncLocal: 'Demo mode',
+    stmtTitle: (name, shop) => `Hello ${name}, your account at ${shop}:`, stmtCredit: 'Credit', stmtPaid: 'Paid',
+    stmtMore: n => `…and ${n} earlier ${n === 1 ? 'entry' : 'entries'}`, stmtTotal: amt => `Total due: ${money(amt)}`, stmtPay: upi => `You can pay by UPI: ${upi}`, stmtThanks: 'Thank you!',
+    weeklyTitle: 'It’s been 7 days', weeklyLine: (n, amt) => `${n} ${n === 1 ? 'customer owes' : 'customers owe'} ${amt} and ${n === 1 ? 'hasn’t' : 'haven’t'} been reminded in 7 days.`,
+    weeklySend: 'Remind them all', weeklyLater: 'Remind me tomorrow',
+    billGreeting: name => `Hello ${name},`, billTitle: 'Account statement', billNo: 'No.', billDate: 'Date', billCustomer: 'Customer',
+    billShopPhone: 'Shop phone', billOpening: 'Previous balance', billTotalCredit: 'Total credit', billTotalPaid: 'Total paid', billDue: 'Balance due',
+    billPay: 'Pay by UPI', billFooter: 'Sent from Bolo Khata · Thank you!',
     corrected: 'Corrected', fixSay: (from, to) => `Got it, not ${from}, ${to}. `,
     batchTitle: n => `Save these ${n} entries?`,
     batchLine: r => r.type === 'credit' ? `${r.name}, ${money(r.amount)} on credit` : `${r.name} paid ${money(r.amount)}`,
@@ -483,6 +505,12 @@ const T = {
 };
 
 export function t(lang) { return T[lang] || T.hi; }
+
+/** "30 नवं" / "30 Nov": a date for a statement line. */
+export function shortDate(ts, lang) {
+  const d = new Date(ts);
+  return `${d.getDate()} ${(MONTHS[lang] || MONTHS.en)[d.getMonth()]}`;
+}
 
 export function dateLabel(ts, lang, now = Date.now()) {
   const d = new Date(ts), n = new Date(now);
