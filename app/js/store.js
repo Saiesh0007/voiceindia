@@ -12,8 +12,28 @@ let state = null;
 function safeGet() {
   try { return JSON.parse(localStorage.getItem(KEY) || 'null'); } catch (e) { return null; }
 }
+// Anything that should follow a change (the server backup) subscribes here.
+const listeners = [];
+export function onChange(fn) { listeners.push(fn); }
+let quiet = false;
 export function persist() {
   try { localStorage.setItem(KEY, JSON.stringify(state)); } catch (e) { /* private mode: keep in memory */ }
+  if (!quiet) listeners.forEach(fn => { try { fn(state); } catch (e) { /* never break a save */ } });
+}
+
+/** Replace the whole ledger with a copy from the server (keeps this phone's preferences unless given). */
+export function replaceState(next, shopId) {
+  // Keep this phone's settings, but only the ones it actually has: a missing one falls back to the default.
+  const keep = Object.fromEntries(Object.entries({ lang: get().lang, voiceReplies: get().voiceReplies, consent: get().consent }).filter(([, v]) => v !== undefined && v !== null));
+  state = { ...seedState(), customers: [], entries: [], sales: [], stock: {}, items: [], prices: {}, reminded: {}, remindAmt: {}, unmatched: [], seq: 0,
+    ...keep, ...next, shopId };
+  for (const [k, v] of Object.entries({ remindAmt: {}, unmatched: [], items: [], prices: {}, reminded: {}, stock: {}, sales: [] })) if (!state[k]) state[k] = v;
+  quiet = true; persist(); quiet = false;
+}
+/** An empty ledger for a new shop. */
+export function blankState(shop, shopId) {
+  replaceState({ customers: [], entries: [], sales: [], stock: {}, items: [], prices: {}, reminded: {}, remindAmt: {}, unmatched: [], seq: 0,
+    shop: { name: shop.name, latin: shop.latin || shop.name, upi: '' }, lang: shop.lang || get().lang }, shopId);
 }
 
 export function load() {
@@ -27,8 +47,11 @@ export function load() {
 export function get() { return state || load(); }
 
 export function resetDemo() {
-  const keep = { lang: get().lang, voiceReplies: get().voiceReplies, consent: get().consent };
+  const old = get();
+  const keep = Object.fromEntries(Object.entries({ lang: old.lang, voiceReplies: old.voiceReplies, consent: old.consent, shopId: old.shopId }).filter(([, v]) => v !== undefined && v !== null));
+  const phones = Object.fromEntries((old.customers || []).filter(c => c.phone).map(c => [c.id, c.phone]));
   state = { ...seedState(), ...keep };
+  state.customers = state.customers.map(c => (phones[c.id] ? { ...c, phone: phones[c.id] } : c));
   persist();
 }
 

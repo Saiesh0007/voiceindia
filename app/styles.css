@@ -420,3 +420,28 @@ svg { flex: none; }
 .qty-step button:disabled { color: var(--line2); }
 .warn.short { align-items: flex-start; }
 .warn.short small { font-weight: 600; opacity: .8; }
+
+/* ---- login, backup status, customer portal */
+.login { min-height: 100vh; display: flex; flex-direction: column; align-items: center; padding: 48px 20px 32px; gap: 10px; text-align: center; }
+.login .logo { width: 64px; height: 64px; border-radius: 20px; background: var(--pen); color: #fff; display: grid; place-items: center; }
+.login h1 { font: 800 36px/1.1 var(--display); margin: 6px 0 0; }
+.login .tag { margin: 0 0 8px; color: var(--muted); }
+.login-tabs { width: 100%; max-width: 380px; }
+.login-form { width: 100%; max-width: 380px; text-align: left; display: grid; gap: 4px; margin-top: 6px; }
+.login-form .btn { margin-top: 10px; }
+.login-err { margin: 6px 0 0; padding: 10px 12px; border-radius: 12px; background: var(--udhaar-tint); color: var(--udhaar); font-weight: 600; }
+.login-langs { width: 100%; max-width: 380px; margin-top: 18px; }
+.login .fineprint { color: var(--muted); font-size: 14px; display: flex; gap: 6px; align-items: center; justify-content: center; }
+.admin-link { margin-top: 10px; color: var(--muted); font-size: 14px; text-decoration: underline; text-underline-offset: 3px; }
+.sync-chip { font-weight: 600; }
+.sync-chip.ok { color: var(--jama); }
+.sync-chip.pending, .sync-chip.syncing { color: #9A6700; }
+.sync-chip.offline { color: var(--muted); }
+.offline-banner { margin: 10px 16px 0; padding: 10px 12px; border-radius: 12px; background: var(--note); color: var(--note-ink); font-weight: 600; font-size: 14px; }
+.account-box { margin-top: 14px; padding: 12px 14px; border-radius: 14px; background: var(--ground); display: grid; gap: 6px; }
+.account-box span:first-child { color: var(--muted); font-size: 13px; font-weight: 700; }
+.invite-btn { margin-top: 10px; }
+.invite-code { font: 800 52px/1 var(--display); letter-spacing: .08em; text-align: center; margin: 18px 0 6px; color: var(--pen); }
+.portal .hero .who { color: var(--muted); font-weight: 600; }
+.portal .hero .btn { margin-top: 12px; }
+.portal .hero a.btn { display: flex; align-items: center; justify-content: center; gap: 8px; text-decoration: none; }

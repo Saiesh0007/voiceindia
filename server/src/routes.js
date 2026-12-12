@@ -41,7 +41,7 @@ async function loginReply(user) {
   const s = await createSession(user);
   const out = { token: s.token, expiresAt: s.expiresAt, user: { id: user.id, role: user.role, name: user.name, phone: user.phone || null } };
   if (user.role === 'shopkeeper') {
-    const shop = (await q('select id, name, latin, lang, is_demo from shops where owner_id = $1', [user.id])).rows[0];
+    const shop = s.shop;
     out.shop = shop ? { id: shop.id, name: shop.name, latin: shop.latin, lang: shop.lang, demo: shop.is_demo } : null;
   }
   return out;
@@ -147,18 +147,12 @@ api.patch('/api/shop', async ctx => {
 });
 
 // The phone app's backup and restore.
-api.get('/api/shop/sync', async ctx => {
-  const shop = await shopCtx(ctx, { query: q });
-  return { state: await exportState({ query: q }, shop), syncedAt: shop.synced_at };
-});
+// One round trip each: the session already knows the shop.
+const sessionShop = ctx => { role('shopkeeper')(ctx); if (!ctx.user.shop_id) throw new HttpError(404, 'no_shop'); return { id: ctx.user.shop_id }; };
+api.get('/api/shop/sync', async ctx => ({ state: await exportState({ query: q }, sessionShop(ctx)) }));
 api.put('/api/shop/sync', async ctx => {
-  role('shopkeeper')(ctx);
-  return tx(async c => {
-    const shop = await shopOf(c, ctx.user);
-    await c.query('select 1 from shops where id = $1 for update', [shop.id]); // one sync at a time per shop
-    const counts = await importState(c, shop, ctx.body.state);
-    return { ok: true, saved: counts, syncedAt: new Date().toISOString() };
-  });
+  const saved = await importState({ query: q }, sessionShop(ctx), ctx.body.state);
+  return { ok: true, saved, syncedAt: new Date().toISOString() };
 });
 
 // ---------------------------------------------------------------- customers

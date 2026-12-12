@@ -9,8 +9,6 @@ import { buildCatalog } from '../../app/js/pricing.js';
 import { stockDelta } from '../../app/js/insights.js';
 import { bad, HttpError } from './http.js';
 
-const num = v => (v === null || v === undefined ? null : Number(v));
-const ms = v => (v ? new Date(v).getTime() : null);
 
 export async function shopOf(c, user) {
   const r = await c.query('select * from shops where owner_id = $1', [user.id]);
@@ -49,36 +47,10 @@ export async function returnStock(c, shopId, stockOut) {
 }
 
 // ---------------------------------------------------------------- whole ledger, app format
+/** The whole ledger in the phone app's format: one round trip (see migrations/002). */
 export async function exportState(c, shop) {
-  const id = shop.id;
-  const [cust, ent, items, prices, stock, sales, rem, un] = await Promise.all([
-    c.query('select * from customers where shop_id = $1 order by created_at', [id]),
-    c.query('select e.*, cu.client_id as cid from entries e join customers cu on cu.id = e.customer_id where e.shop_id = $1 order by e.at', [id]),
-    c.query('select * from items where shop_id = $1', [id]),
-    c.query('select item_id, price from prices where shop_id = $1', [id]),
-    c.query('select item_id, qty from stock where shop_id = $1', [id]),
-    c.query('select * from sales where shop_id = $1 order by at', [id]),
-    c.query('select * from reminders where shop_id = $1', [id]),
-    c.query('select * from unmatched_payments where shop_id = $1 order by at', [id])
-  ]);
-  const seq = ent.rows.reduce((m, e) => Math.max(m, parseInt(String(e.client_id).replace(/\D/g, ''), 10) || 0), 0);
-  return {
-    version: 1,
-    lang: shop.lang, voiceReplies: shop.voice_replies, consent: shop.consent,
-    shop: { name: shop.name, latin: shop.latin, upi: shop.upi },
-    customers: cust.rows.map(r => ({ id: r.client_id, name: r.name, latin: r.latin, phone: r.phone, lang: r.lang,
-      ...(r.note ? { note: r.note, noteLatin: r.note_latin } : {}), ...(r.added ? { added: true } : {}) })),
-    entries: ent.rows.map(r => ({ id: r.client_id, cid: r.cid, type: r.type, amount: num(r.amount), items: r.items || [], at: ms(r.at), via: r.via,
-      transcript: r.transcript, ...(r.lines ? { lines: r.lines } : {}), ...(r.stock_out ? { stockOut: r.stock_out } : {}), ...(r.consent ? { consent: true } : {}) })),
-    items: items.rows.map(r => ({ id: r.client_id, name: r.name, latin: r.latin, unit: r.unit, price: num(r.price), words: r.words })),
-    prices: Object.fromEntries(prices.rows.map(r => [r.item_id, num(r.price)])),
-    stock: Object.fromEntries(stock.rows.map(r => [r.item_id, num(r.qty)])),
-    sales: sales.rows.map(r => ({ id: r.client_id, at: ms(r.at), lines: r.lines, total: num(r.total), stockOut: r.stock_out })),
-    reminded: Object.fromEntries(rem.rows.map(r => [r.customer_client_id, ms(r.at)])),
-    remindAmt: Object.fromEntries(rem.rows.filter(r => r.amount !== null).map(r => [r.customer_client_id, { at: ms(r.at), amount: num(r.amount) }])),
-    unmatched: un.rows.map(r => ({ id: r.client_id, amount: num(r.amount), at: ms(r.at), transcript: r.transcript })),
-    seq
-  };
+  const r = await c.query('select bk_export($1) as s', [shop.id]);
+  return r.rows[0].s;
 }
 
 const str = (v, max = 200) => String(v === null || v === undefined ? '' : v).slice(0, max);
@@ -107,32 +79,10 @@ export async function importState(c, shop, s) {
   const unmatched = (Array.isArray(s.unmatched) ? s.unmatched : []).filter(u => u && u.id && Number(u.amount) > 0)
     .map(u => ({ client_id: str(u.id, 64), amount: Number(u.amount), at: iso(u.at), transcript: str(u.transcript, 500) }));
 
-  for (const t of ['customers', 'items', 'prices', 'stock', 'sales', 'reminders', 'unmatched_payments']) await c.query(`delete from ${t} where shop_id = $1`, [id]);
-  const j = v => JSON.stringify(v);
-  await c.query(`insert into customers (shop_id, client_id, name, latin, phone, note, note_latin, lang, added)
-    select $1, client_id, name, latin, phone, note, note_latin, lang, added from jsonb_to_recordset($2::jsonb)
-    as x(client_id text, name text, latin text, phone text, note text, note_latin text, lang text, added boolean)`, [id, j(customers)]);
-  await c.query(`insert into entries (shop_id, customer_id, client_id, type, amount, items, lines, via, transcript, at, stock_out, consent)
-    select $1, cu.id, x.client_id, x.type, x.amount, x.items, x.lines, x.via, x.transcript, x.at, x.stock_out, x.consent
-    from jsonb_to_recordset($2::jsonb) as x(client_id text, cid text, type text, amount numeric, items jsonb, lines jsonb, via text, transcript text,
-      at timestamptz, stock_out jsonb, consent boolean)
-    join customers cu on cu.shop_id = $1 and cu.client_id = x.cid`, [id, j(entries)]);
-  await c.query(`insert into items (shop_id, client_id, name, latin, unit, price, words)
-    select $1, client_id, name, latin, unit, price, words from jsonb_to_recordset($2::jsonb)
-    as x(client_id text, name text, latin text, unit text, price numeric, words jsonb)`, [id, j(items)]);
-  await c.query(`insert into prices (shop_id, item_id, price) select $1, item_id, price from jsonb_to_recordset($2::jsonb) as x(item_id text, price numeric)`, [id, j(prices)]);
-  await c.query(`insert into stock (shop_id, item_id, qty) select $1, item_id, qty from jsonb_to_recordset($2::jsonb) as x(item_id text, qty numeric)`, [id, j(stock)]);
-  await c.query(`insert into sales (shop_id, client_id, at, lines, total, stock_out)
-    select $1, client_id, at, lines, total, stock_out from jsonb_to_recordset($2::jsonb)
-    as x(client_id text, at timestamptz, lines jsonb, total numeric, stock_out jsonb)`, [id, j(sales)]);
-  await c.query(`insert into reminders (shop_id, customer_client_id, at, amount)
-    select $1, customer_client_id, at, amount from jsonb_to_recordset($2::jsonb) as x(customer_client_id text, at timestamptz, amount numeric)`, [id, j(reminders)]);
-  await c.query(`insert into unmatched_payments (shop_id, client_id, amount, at, transcript)
-    select $1, client_id, amount, at, transcript from jsonb_to_recordset($2::jsonb) as x(client_id text, amount numeric, at timestamptz, transcript text)`, [id, j(unmatched)]);
-  await c.query(`update shops set name = coalesce(nullif($2, ''), name), latin = $3, upi = $4, lang = $5, voice_replies = $6, consent = $7, synced_at = now() where id = $1`,
-    [id, str(s.shop && s.shop.name), str(s.shop && s.shop.latin), str(s.shop && s.shop.upi, 100), ['hi', 'mr', 'en'].includes(s.lang) ? s.lang : shop.lang,
-      s.voiceReplies !== false, s.consent !== false]);
-  return { customers: customers.length, entries: entries.length, sales: sales.length, items: items.length };
+  const shopFields = { name: str(s.shop && s.shop.name), latin: str(s.shop && s.shop.latin), upi: str(s.shop && s.shop.upi, 100) };
+  const r = await c.query('select bk_import($1, $2::jsonb) as saved', [id, JSON.stringify({ customers, entries, items, prices, stock, sales, reminders, unmatched,
+    shop: shopFields, lang: ['hi', 'mr', 'en'].includes(s.lang) ? s.lang : null, voiceReplies: s.voiceReplies !== false, consent: s.consent !== false })]);
+  return r.rows[0].saved;
 }
 
 /** Balance of every customer in a shop: client_id -> amount. */

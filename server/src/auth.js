@@ -53,13 +53,17 @@ export function sessionExpiry(role, now = Date.now()) {
   return new Date(now + 30 * 24 * 3600 * 1000); // customers: a month
 }
 
+/** Start a session: one round trip records the login, clears old sessions and returns the user's shop. */
 export async function createSession(user) {
   const token = randomBytes(32).toString('base64url');
   const expires = sessionExpiry(user.role);
-  await q('insert into sessions (token_hash, user_id, expires_at) values ($1, $2, $3)', [sha256(token), user.id, expires]);
-  await q('update users set last_login_at = now(), failed_attempts = 0, locked_until = null where id = $1', [user.id]);
-  await q('delete from sessions where user_id = $1 and expires_at < now()', [user.id]);
-  return { token, expiresAt: expires.toISOString() };
+  const r = await q(`with s as (insert into sessions (token_hash, user_id, expires_at) values ($1, $2, $3)),
+      u as (update users set last_login_at = now(), failed_attempts = 0, locked_until = null where id = $2),
+      d as (delete from sessions where user_id = $2 and expires_at < now()),
+      ev as (insert into login_events (user_id, role, success) values ($2, $4, true))
+    select sh.id, sh.name, sh.latin, sh.lang, sh.is_demo from (select 1) one left join shops sh on sh.owner_id = $2`,
+    [sha256(token), user.id, expires, user.role]);
+  return { token, expiresAt: expires.toISOString(), shop: r.rows[0] && r.rows[0].id ? r.rows[0] : null };
 }
 
 /** The logged-in user for a request, or null. */
@@ -67,8 +71,8 @@ export async function userFromRequest(req) {
   const h = req.headers.authorization || '';
   const m = /^Bearer (.+)$/.exec(h);
   if (!m) return null;
-  const r = await q(`select u.id, u.role, u.phone, u.username, u.name, u.disabled, s.expires_at
-      from sessions s join users u on u.id = s.user_id
+  const r = await q(`select u.id, u.role, u.phone, u.username, u.name, u.disabled, s.expires_at, sh.id as shop_id
+      from sessions s join users u on u.id = s.user_id left join shops sh on sh.owner_id = u.id
       where s.token_hash = $1 and s.expires_at > now()`, [sha256(m[1])]);
   const u = r.rows[0];
   if (!u || u.disabled) return null;
@@ -107,8 +111,7 @@ export async function verifyLogin({ role, phone, username, secret }) {
       [u.id, n >= LOCK_AFTER ? 0 : n, n >= LOCK_AFTER ? new Date(Date.now() + LOCK_MS) : null]);
     return fail(n >= LOCK_AFTER ? 429 : 401, n >= LOCK_AFTER ? 'locked' : 'wrong_credentials');
   }
-  await q('insert into login_events (user_id, role, success) values ($1, $2, true)', [u.id, role]);
-  return { user: u };
+  return { user: u }; // the successful login is recorded with the session
 }
 
 /** Create (or update the password of) the single admin, from ADMIN_USERNAME / ADMIN_PASSWORD. */

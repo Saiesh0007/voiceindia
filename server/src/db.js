@@ -21,7 +21,13 @@ export function db() {
   if (!pool) {
     loadEnv();
     if (!process.env.DATABASE_URL) throw new Error('DATABASE_URL is not set. Run `neon init` (it writes .env.local).');
-    pool = new pg.Pool({ connectionString: process.env.DATABASE_URL, max: 8, idleTimeoutMillis: 30000 });
+    // Keep connections open: opening a new TLS connection to the database costs several round trips.
+    // Never wait forever on a bad network: give up on connecting after 15 s and on any query after 20 s.
+    pool = new pg.Pool({ connectionString: process.env.DATABASE_URL, max: 8, idleTimeoutMillis: 5 * 60 * 1000, keepAlive: true,
+      connectionTimeoutMillis: 15000, query_timeout: 20000, statement_timeout: 20000 });
+    // The database (or the network) can drop an idle connection at any time. The pool replaces it;
+    // without this handler the dropped connection's error would crash the whole server.
+    pool.on('error', e => console.warn(new Date().toISOString(), 'database connection dropped:', e.code || e.message));
   }
   return pool;
 }

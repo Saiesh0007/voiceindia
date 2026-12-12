@@ -121,6 +121,35 @@ Everything runs in the browser. There is **no backend and no AI API**, so it cos
 - **WhatsApp** (via `wa.me` links) and any **UPI** app (via `upi://pay` links) for reminders and collection.
 - Nothing else: no keys, no server, no database.
 
+## Accounts and the server (branch `backend`)
+
+Three kinds of account, all with their own login:
+
+| Who | Logs in with | Sees |
+|---|---|---|
+| **Shopkeepers** (many) | phone + 4–6 digit PIN, **once a day** (the session ends at midnight, India time) | their own shop: everything above |
+| **Customers** (many) | phone + PIN, after activating with a one-time code from any of their shops | every shop where they owe or have paid, with entries and a UPI pay button |
+| **Admin** (one) | username + password, at `/admin.html` | totals across shops, daily logins, shops; can disable an account or reset a PIN. Customer numbers are masked and no customer ledger is shown |
+
+The phone stays the main copy and keeps working offline. When a shopkeeper is logged in, every change is backed up to the server a moment later, and logging in on a new phone brings the ledger back. One phone never uploads one shop's ledger into another shop's account, and logging out clears the shop from the phone.
+
+**Database:** PostgreSQL on [Neon](https://neon.com) (project linked in `neon.ts`, work on a `dev` branch). Money is `numeric`, stock can't go below zero, and loading or backing up a whole ledger is one database round trip ([server/migrations](server/migrations)).
+
+**Security:** PINs and passwords are stored as scrypt hashes; session tokens are random and only their hash is stored. Five wrong PINs lock an account for 15 minutes, and failed logins are limited per IP (only failures count, since many phones share an IP on mobile networks). A customer can only activate an account with a code their shop gives them, which proves the phone number is theirs.
+
+**Run it** (Node 22+):
+
+```bash
+neon init                     # once: writes the database credentials to .env.local (never committed)
+cd server && npm install
+cp .env.example .env          # set ADMIN_USERNAME and a long ADMIN_PASSWORD
+npm run migrate               # creates the tables and the admin account
+SEED_DEMO=true npm start      # http://localhost:8787 (app + API); demo shop 9000000001, customer 9000000002, PIN 1234
+npm test                      # 11 API tests against the database
+```
+
+Every route is in [server/src/routes.js](server/src/routes.js): `/api/auth/*` (register, login, logout, change PIN), `/api/shop/*` (ledger sync, customers, invites, entries, items and prices, stock, cash sales, reminders, UPI matching, unmatched payments, summary, trends), `/api/me/*` (the customer's shops) and `/api/admin/*` (stats, shops, logins, users).
+
 ## Tests
 
 ```bash

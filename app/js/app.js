@@ -9,6 +9,7 @@ import { matchPayment } from './match.js';
 import { stockDelta, lowStock, lowAt, trends, baseQty } from './insights.js';
 import * as V from './voice.js';
 import * as R from './recorder.js';
+import * as API from './api.js';
 
 const $ = sel => document.querySelector(sel);
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -19,7 +20,7 @@ let L = t('hi');
 const nm = c => (c ? (lang() === 'en' ? c.latin || c.name : c.name) : '');
 const firstWord = c => nm(c).split(/\s+/)[0];
 
-const ui = { view: 'home', cid: null, flash: null, remind: { picked: null, queue: null, idx: 0 } };
+const ui = { view: 'home', cid: null, flash: null, remind: { picked: null, queue: null, idx: 0 }, login: { tab: 'shop', mode: 'login', error: '', busy: false }, portal: null };
 const flow = { pending: null, failures: 0, token: 0, sheet: null };
 const BIG = 5000;
 const counter = { on: false, lastAuto: null, lastHeard: null, wake: null };
@@ -98,11 +99,24 @@ function render() {
   const app = $('#app');
   const s = S.get();
   if (!s.lang) { app.className = 'app no-dock'; app.innerHTML = viewOnboard(); return; }
+  const sess = API.session();
+  // Shopkeepers log in once a day. Offline when the day's login runs out, the khata keeps working.
+  const expiredOffline = sess && API.expired(sess) && sess.user.role === 'shopkeeper' && !navigator.onLine;
+  if (!sess || (API.expired(sess) && !expiredOffline) || !['shopkeeper', 'customer'].includes(sess.user.role)) {
+    app.className = 'app no-dock'; app.innerHTML = viewLogin(); return;
+  }
+  if (sess.user.role === 'customer') { app.className = 'app no-dock'; app.innerHTML = viewPortal(); return; }
+  if (!sess.shop || S.get().shopId !== sess.shop.id) {
+    app.className = 'app no-dock';
+    app.innerHTML = `<div class="portal"><p class="sub" style="padding:40px 16px">${esc(L.loading)}</p></div>`;
+    if (!ui.loading) loadShop(sess).then(render, () => { API.setSession(null); ui.login.error = L.err.offline; render(); });
+    return;
+  }
   if (ui.view === 'customer' && !S.customer(ui.cid)) ui.view = 'home';
   const html = ui.view === 'customer' ? viewCustomer() : ui.view === 'reminders' ? viewReminders() : viewHome();
   const dock = ui.view === 'reminders' ? '' : viewDock();
   app.className = 'app' + (ui.view === 'reminders' ? ' no-dock' : '');
-  app.innerHTML = html + dock;
+  app.innerHTML = (expiredOffline ? `<div class="offline-banner" role="status">${esc(L.offlineGrace)}</div>` : '') + html + dock;
   if (ui.flash) {
     [].concat(ui.flash).forEach((f, i) => {
       const el = app.querySelector(`[data-flash="${f}"]`);
@@ -146,7 +160,7 @@ function viewHome() {
       <span class="amt num ${bal === 0 ? 'zero' : bal < 0 ? 'adv' : ''}">${bal === 0 ? '—' : money(bal)}</span></button></li>`;
   };
   return `<header class="top">
-      <div class="brand"><span class="logo">${icon('mic', 24, 2.2)}</span><div><h1>${esc(lang() === 'en' ? s.shop.latin || s.shop.name : s.shop.name)}</h1><p>${esc(L.appName)}</p></div></div>
+      <div class="brand"><span class="logo">${icon('mic', 24, 2.2)}</span><div><h1>${esc(lang() === 'en' ? s.shop.latin || s.shop.name : s.shop.name)}</h1><p>${esc(L.appName)} · <span id="sync-chip" class="sync-chip ${sync.status}">${esc(L.sync[sync.status])}</span></p></div></div>
       <div class="top-actions">
         <button class="icon-btn ${counter.on ? 'on' : ''}" data-act="counter" aria-pressed="${counter.on}" aria-label="${esc(L.counter)}">${icon('speaker', 22)}</button>
         <button class="icon-btn" data-act="reminders" aria-label="${esc(L.remindersTitle)}">${icon('bell')}${anyToRemind ? '<span class="dot"></span>' : ''}</button>
@@ -206,6 +220,7 @@ function viewCustomer() {
       <div class="big num ${bal === 0 ? 'zero' : bal < 0 ? 'adv' : ''}" data-flash="bal">${bal === 0 ? esc(L.noDue) : money(bal)}${bal < 0 ? ' ' + esc(L.advance) : ''}</div>
       ${bal > 0 ? `<div class="since">${esc(L.since(days || 0))}${r !== null ? ' · ' + esc(r === 0 ? L.remindedToday : L.remindedAgo(r)) : ''}</div>
       <button class="btn whatsapp full" data-act="remind-one" data-id="${c.id}">${icon('send', 22)}${esc(L.remindSingle)}</button>` : ''}
+      <button class="btn secondary full invite-btn" data-act="invite" data-id="${c.id}">${icon('lock', 20)}${esc(L.inviteBtn)}</button>
     </section>
     <section class="section">
       <div class="list-head"><h2>${esc(L.history)}</h2><span>${esc(L.tapToEdit)}</span></div>
@@ -876,6 +891,221 @@ function switchLang(to) {
   closeSheet();
   render();
   toast(L.langNow); say(L.langNow);
+}
+
+
+// ---------------------------------------------------------------- login, backup and the customer's view
+const role = () => { const s = API.session(); return s && s.user ? s.user.role : null; };
+const DIRTY = 'bolokhata.dirty';
+const sync = { busy: false, again: false, timer: null, status: localStorage.getItem(DIRTY) ? 'pending' : 'ok' };
+function setSyncStatus(st) {
+  sync.status = st;
+  const el = $('#sync-chip');
+  if (el) { el.textContent = L.sync[st]; el.className = 'sync-chip ' + st; }
+}
+// Every change on the phone is backed up a moment later; offline, it waits and retries.
+S.onChange(() => {
+  if (role() !== 'shopkeeper') return;
+  localStorage.setItem(DIRTY, String(Date.now()) + Math.random()); // a new mark for every change
+  setSyncStatus('pending');
+  clearTimeout(sync.timer);
+  sync.timer = setTimeout(pushNow, 1500);
+});
+async function pushNow() {
+  const sess = API.session();
+  if (role() !== 'shopkeeper' || API.expired(sess) || !localStorage.getItem(DIRTY)) return;
+  if (!sess.shop || S.get().shopId !== sess.shop.id) return; // never upload one shop's ledger into another's account
+  if (sync.busy) { sync.again = true; return; }
+  sync.busy = true;
+  setSyncStatus('syncing');
+  // The mark stays until the server has the copy, so closing the app mid-upload loses nothing.
+  const mark = localStorage.getItem(DIRTY);
+  try {
+    await API.call('PUT', '/shop/sync', { state: S.get() });
+    if (localStorage.getItem(DIRTY) === mark) localStorage.removeItem(DIRTY); // a change made during the upload keeps its own mark
+    setSyncStatus(localStorage.getItem(DIRTY) ? 'pending' : 'ok');
+  } catch (e) {
+    setSyncStatus(e.status === 0 ? 'offline' : 'pending');
+  } finally {
+    sync.busy = false;
+    if (sync.again) { sync.again = false; pushNow(); }
+  }
+}
+if (typeof window !== 'undefined') {
+  window.addEventListener('online', pushNow);
+  setInterval(() => { if (localStorage.getItem(DIRTY)) pushNow(); }, 30000);
+}
+
+/** After a shopkeeper logs in: bring this phone's ledger in line with the server's copy. */
+async function loadShop(sess) {
+  ui.loading = true;
+  try {
+    const local = S.get();
+    if (local.shopId === sess.shop.id && localStorage.getItem(DIRTY)) {
+      await pushNow(); // this phone has changes the server hasn't seen: send them
+    } else {
+      const { state } = await API.call('GET', '/shop/sync');
+      if (state.customers.length || state.entries.length || state.sales.length) S.replaceState(state, sess.shop.id);
+      else S.blankState(sess.shop, sess.shop.id); // a brand-new shop starts empty
+      localStorage.removeItem(DIRTY);
+      setSyncStatus('ok');
+    }
+  } finally { ui.loading = false; }
+  syncCatalog();
+  ui.view = 'home';
+}
+
+const loginField = (name, label, attrs = '') => `<label class="field"><span>${esc(label)}</span><input class="input" name="${name}" ${attrs} required></label>`;
+const PHONE_IN = 'inputmode="numeric" autocomplete="tel" maxlength="10" pattern="[0-9]*"';
+const PIN_IN = 'type="password" inputmode="numeric" maxlength="6" pattern="[0-9]*" autocomplete="current-password"';
+function viewLogin() {
+  const lg = ui.login, shop = lg.tab === 'shop';
+  let fields, submit, altMode, altText;
+  if (shop && lg.mode === 'register') {
+    fields = loginField('name', L.yourName, 'autocomplete="name" maxlength="80"') + loginField('shopName', L.shopName, 'maxlength="80"') +
+      loginField('phone', L.phoneF, PHONE_IN) + loginField('pin', L.pinF, PIN_IN.replace('current-password', 'new-password'));
+    submit = L.registerBtn; altMode = 'login'; altText = L.haveAccount;
+  } else if (!shop && lg.mode === 'activate') {
+    fields = loginField('phone', L.phoneF, PHONE_IN) + loginField('code', L.codeF, 'inputmode="numeric" maxlength="6" pattern="[0-9]*" autocomplete="one-time-code"') +
+      loginField('pin', L.pinF, PIN_IN.replace('current-password', 'new-password'));
+    submit = L.activateBtn; altMode = 'login'; altText = L.haveAccount;
+  } else {
+    fields = loginField('phone', L.phoneF, PHONE_IN) + loginField('pin', L.pinF, PIN_IN);
+    submit = L.loginBtn; altMode = shop ? 'register' : 'activate'; altText = shop ? L.newShop : L.custFirst;
+  }
+  const langs = Object.entries(LANGS).map(([k, v]) => `<button aria-pressed="${lang() === k}" data-act="login-lang" data-lang="${k}">${esc(v.label)}</button>`).join('');
+  return `<div class="login">
+    <span class="logo">${icon('mic', 32, 2.2)}</span>
+    <h1>बोलो खाता</h1>
+    <p class="tag">${esc(L.tagline)}</p>
+    <div class="seg login-tabs" role="group">
+      <button aria-pressed="${shop}" data-act="login-tab" data-tab="shop">${esc(L.loginShop)}</button>
+      <button aria-pressed="${!shop}" data-act="login-tab" data-tab="customer">${esc(L.loginCustomer)}</button></div>
+    <form data-form="login" class="login-form" novalidate>
+      ${fields}
+      ${lg.error ? `<p class="login-err" role="alert">${esc(lg.error)}</p>` : ''}
+      <button class="btn primary full" type="submit" ${lg.busy ? 'disabled' : ''}>${esc(lg.busy ? L.loading : submit)}</button>
+    </form>
+    <button class="link-btn" data-act="login-mode" data-mode="${altMode}">${esc(altText)}</button>
+    ${shop ? `<p class="fineprint">${icon('lock', 14)} ${esc(L.loginDaily)}</p>` : ''}
+    <div class="seg three login-langs" role="group">${langs}</div>
+    <a class="admin-link" href="admin.html">${esc(L.adminLink)}</a>
+  </div>`;
+}
+async function submitLogin(form) {
+  const f = Object.fromEntries(new FormData(form));
+  const lg = ui.login;
+  lg.busy = true; lg.error = ''; render();
+  try {
+    let out;
+    if (lg.tab === 'shop' && lg.mode === 'register') out = await API.login('shopkeeper/register', { name: f.name, shopName: f.shopName, phone: f.phone, pin: f.pin, lang: lang() });
+    else if (lg.tab === 'shop') out = await API.login('shopkeeper/login', { phone: f.phone, pin: f.pin });
+    else if (lg.mode === 'activate') out = await API.login('customer/register', { phone: f.phone, code: f.code, pin: f.pin });
+    else out = await API.login('customer/login', { phone: f.phone, pin: f.pin });
+    if (out.user.role === 'shopkeeper') await loadShop(API.session());
+    else ui.portal = null;
+    lg.busy = false; lg.mode = 'login';
+    render(); window.scrollTo({ top: 0 });
+    say(L.welcome(out.user.name || ''));
+  } catch (e) {
+    if (role() === 'shopkeeper' && S.get().shopId !== (API.session().shop || {}).id) API.setSession(null); // logged in but couldn't load the shop
+    lg.busy = false;
+    lg.error = L.err[e.code] || L.err.generic;
+    render();
+  }
+}
+
+// ---- the customer's view: every shop they owe or have paid
+async function loadPortal() {
+  try {
+    const d = await API.call('GET', '/me/shops');
+    ui.portal = { ...(ui.portal || {}), shops: d.shops, totalDue: d.totalDue, error: '', loading: false };
+  } catch (e) {
+    ui.portal = { ...(ui.portal || {}), error: L.err[e.code] || L.err.generic, loading: false, shops: (ui.portal || {}).shops || null };
+  }
+  render();
+}
+const balLabel = b => (b > 0 ? L.oweAmt(b) : b < 0 ? L.advanceAmt(b) : L.settledLbl);
+function viewPortal() {
+  const p = ui.portal;
+  const sess = API.session();
+  if (!p || (!p.shops && !p.error)) {
+    if (!p || !p.loading) { ui.portal = { loading: true }; loadPortal(); }
+    return `<div class="portal"><p class="sub">${esc(L.loading)}</p></div>`;
+  }
+  if (p.open) return viewPortalShop();
+  const shops = p.shops || [];
+  const rows = shops.map(s => `<li><button class="row" data-act="portal-open" data-id="${esc(s.id)}">
+      <span class="avatar" aria-hidden="true">${esc(initial(lang() === 'en' ? s.latin || s.name : s.name))}</span>
+      <span class="info"><span class="name">${esc(lang() === 'en' ? s.latin || s.name : s.name)}</span>
+        <span class="meta">${esc([L.paidTotal(s.paid), s.lastAt ? L.lastOn(dateLabel(new Date(s.lastAt).getTime(), lang())) : ''].filter(Boolean).join(' · '))}</span></span>
+      <span class="amt num ${s.balance > 0 ? '' : s.balance < 0 ? 'adv' : 'zero'}">${esc(balLabel(s.balance))}</span></button></li>`).join('');
+  return `<div class="portal">
+    <header class="top"><div class="brand"><span class="logo">${icon('mic', 24, 2.2)}</span><div><h1>${esc((sess.user && sess.user.name) || L.myShops)}</h1><p>${esc(L.appName)}</p></div></div>
+      <div class="top-actions"><button class="icon-btn" data-act="logout" aria-label="${esc(L.logout)}">${icon('close', 22)}</button></div></header>
+    <section class="hero card">
+      <div class="who">${esc(L.youOwe)}</div>
+      <div class="big num ${p.totalDue ? '' : 'zero'}">${p.totalDue ? money(p.totalDue) : esc(L.settledLbl)}</div>
+      <button class="btn secondary full" data-act="portal-listen">${icon('speaker', 22)}${esc(L.listen)}</button>
+    </section>
+    ${p.error ? `<p class="login-err" role="alert" style="margin:12px 16px">${esc(p.error)}</p>` : ''}
+    <section class="section"><div class="list-head"><h2>${esc(L.myShops)}</h2><span>${shops.length}</span></div>
+      ${shops.length ? `<ul class="card list">${rows}</ul>` : `<div class="card empty">${esc(L.noShops)}</div>`}</section>
+  </div>`;
+}
+function viewPortalShop() {
+  const p = ui.portal, d = p.detail;
+  if (!d) return `<div class="portal"><div class="sub-top"><button class="back" data-act="portal-back" aria-label="${esc(L.back)}">${icon('back', 26)}</button></div><p class="sub" style="padding:0 16px">${esc(p.error || L.loading)}</p></div>`;
+  const name = lang() === 'en' ? d.shop.latin || d.shop.name : d.shop.name;
+  const upi = d.shop.upi && d.balance > 0 ? 'upi://pay?' + new URLSearchParams({ pa: d.shop.upi, pn: d.shop.latin || d.shop.name, am: String(d.balance), cu: 'INR', tn: 'Bolo Khata' }) : '';
+  const rows = d.entries.map(e => {
+    const items = (e.lines && e.lines.length ? e.lines.map(lineText) : (e.items || []).map(itemName)).join(', ');
+    return `<li><div class="entry"><span class="dir ${e.type}">${icon(e.type === 'credit' ? 'up' : 'down', 20, 2.4)}</span>
+      <span class="info"><span class="title">${esc((e.type === 'credit' ? L.credit : L.payment) + (items ? ' · ' + items : ''))}</span><span class="meta">${esc(dateLabel(new Date(e.at).getTime(), lang()))}</span></span>
+      <span class="right"><span class="amt num ${e.type}">${e.type === 'credit' ? '+' : '−'}${money(e.amount)}</span></span></div></li>`;
+  }).join('');
+  return `<div class="portal"><div class="sub-top"><button class="back" data-act="portal-back" aria-label="${esc(L.back)}">${icon('back', 26)}</button><h1>${esc(name)}</h1></div>
+    <section class="hero card">
+      <div class="big num ${d.balance > 0 ? '' : d.balance < 0 ? 'adv' : 'zero'}">${esc(balLabel(d.balance))}</div>
+      ${upi ? `<a class="btn whatsapp full" href="${esc(upi)}">${icon('send', 22)}${esc(L.payUpi)} · ${money(d.balance)}</a>` : ''}
+      <button class="btn secondary full" data-act="portal-listen">${icon('speaker', 22)}${esc(L.listen)}</button>
+    </section>
+    <section class="section"><div class="list-head"><h2>${esc(L.history)}</h2></div><ul class="card list">${rows || '<li class="empty">—</li>'}</ul></section></div>`;
+}
+async function openPortalShop(id) {
+  ui.portal.open = id; ui.portal.detail = null; render();
+  try { ui.portal.detail = await API.call('GET', `/me/shops/${encodeURIComponent(id)}`); }
+  catch (e) { ui.portal.error = L.err[e.code] || L.err.generic; }
+  render(); window.scrollTo({ top: 0 });
+}
+
+// ---- a customer's own account: the shop gives them a one-time code
+async function inviteCustomer(cid) {
+  const c = S.customer(cid);
+  if (!c) return;
+  if (!c.phone) { const m = L.inviteNoPhone(firstWord(c)); toast(m, 'warn'); return say(m); }
+  await pushNow(); // the server must know this customer first
+  if (localStorage.getItem(DIRTY)) { toast(L.err.offline, 'warn'); return; }
+  try {
+    const r = await API.call('POST', `/shop/customers/${encodeURIComponent(cid)}/invite`);
+    const shopName = lang() === 'en' ? S.get().shop.latin || S.get().shop.name : S.get().shop.name;
+    flow.invite = { phone: c.phone, msg: L.inviteMsg(nm(c), shopName, location.origin + location.pathname, r.code) };
+    openSheet(`<h2>${esc(L.inviteTitle(nm(c)))}</h2>
+      <div class="invite-code num" aria-label="${esc(r.code)}">${esc(r.code.slice(0, 3))} ${esc(r.code.slice(3))}</div>
+      <p class="sub">${esc(L.inviteHint)}</p>
+      <div class="actions one"><button class="btn whatsapp full" data-act="invite-send">${icon('send', 22)}${esc(L.inviteSend)}</button></div>`, 'invite');
+  } catch (e) { toast(L.err[e.code] || L.err.generic, 'warn'); }
+}
+
+async function doLogout() {
+  if (role() === 'shopkeeper' && localStorage.getItem(DIRTY)) await pushNow();
+  if (role() === 'shopkeeper' && localStorage.getItem(DIRTY)) { toast(L.logoutPending, 'warn'); return say(L.logoutPending); }
+  closeSheet();
+  if (counter.on) stopCounter(true);
+  await API.logout();
+  S.replaceState({}, null); // nothing of this shop stays on a shared phone
+  ui.view = 'home'; ui.portal = null; ui.login = { tab: 'shop', mode: 'login', error: '', busy: false };
+  render();
 }
 
 // ---- UPI soundbox: who paid?
@@ -1594,7 +1824,10 @@ function openSettings() {
     <div class="toggle"><span>${esc(L.voiceReplies)}</span><button class="switch" role="switch" aria-checked="${s.voiceReplies}" data-act="s-voice" aria-label="${esc(L.voiceReplies)}"></button></div>
     <div class="toggle"><span>${esc(L.consentSetting)}</span><button class="switch" role="switch" aria-checked="${consentOn()}" data-act="s-consent" aria-label="${esc(L.consentSetting)}"></button></div>
     <button class="btn secondary full" style="margin-top:12px" data-act="price-list">${esc(L.priceList)}</button>
-    <div class="actions"><button class="btn danger" data-act="s-reset">${esc(L.resetDemo)}</button><button class="btn primary" data-act="s-save">${esc(L.save)}</button></div>
+    <div class="account-box"><span>${esc(L.account)}</span><b>${esc((API.session().user || {}).name || '')} · ${esc((API.session().user || {}).phone || '')}</b>
+      <span id="sync-chip" class="sync-chip ${sync.status}">${esc(L.sync[sync.status])}</span>
+      <button class="btn secondary full" data-act="logout">${esc(L.logout)}</button></div>
+    <div class="actions">${(API.session().shop || {}).demo ? `<button class="btn danger" data-act="s-reset">${esc(L.resetDemo)}</button>` : ''}<button class="btn primary" data-act="s-save">${esc(L.save)}</button></div>
     <p class="fineprint">${icon('lock', 14)} ${esc(L.privacy)}</p>`, 'settings');
 }
 
@@ -1655,6 +1888,19 @@ const actions = {
   's-voice': el => { el.setAttribute('aria-checked', el.getAttribute('aria-checked') !== 'true'); },
   's-consent': el => { el.setAttribute('aria-checked', el.getAttribute('aria-checked') !== 'true'); },
   'price-list': () => openPriceList(),
+  'login-tab': el => { ui.login = { tab: el.dataset.tab, mode: 'login', error: '', busy: false }; render(); },
+  'login-mode': el => { ui.login.mode = el.dataset.mode; ui.login.error = ''; render(); },
+  'login-lang': el => { S.setPref('lang', el.dataset.lang); L = t(el.dataset.lang); render(); },
+  logout: () => doLogout(),
+  invite: el => inviteCustomer(el.dataset.id),
+  'invite-send': () => { if (flow.invite) window.open(`https://wa.me/91${flow.invite.phone}?text=${encodeURIComponent(flow.invite.msg)}`, '_blank', 'noopener'); },
+  'portal-open': el => openPortalShop(el.dataset.id),
+  'portal-back': () => { ui.portal.open = null; ui.portal.detail = null; loadPortal(); },
+  'portal-listen': () => {
+    const p = ui.portal;
+    if (p.open && p.detail) return say(L.custShopSay(lang() === 'en' ? p.detail.shop.latin || p.detail.shop.name : p.detail.shop.name, p.detail.balance));
+    say(L.custSay(p.totalDue || 0, (p.shops || []).filter(x => x.balance > 0).length));
+  },
   'qty-dec': el => changeQty(+el.dataset.i, -1),
   'qty-inc': el => changeQty(+el.dataset.i, +1),
   'phone-yes': () => { cancelListening(); V.stopSpeaking(); savePhone(); },
@@ -1728,6 +1974,7 @@ document.addEventListener('click', ev => {
 });
 
 document.addEventListener('submit', ev => {
+  if (ev.target.dataset.form === 'login') { ev.preventDefault(); submitLogin(ev.target); return; }
   if (ev.target.dataset.form === 'type') { ev.preventDefault(); submitTyped($('#type-in').value); }
 });
 
@@ -1778,7 +2025,10 @@ document.addEventListener('contextmenu', ev => { if (ev.target.closest('#mic')) 
 // ---------------------------------------------------------------- boot
 const params = new URLSearchParams(location.search);
 S.load();
-if (params.has('reset')) S.resetDemo();
+const bootSess = API.session();
+if (params.has('reset') && bootSess && bootSess.shop && bootSess.shop.demo && S.get().shopId === bootSess.shop.id && !API.expired(bootSess)) S.resetDemo();
+API.whenLoggedOut(() => { if (!flow.sheet) render(); });
+setInterval(() => { if (role() && API.expired() && navigator.onLine && !flow.sheet && $('#listen').hidden) render(); }, 60000);
 syncCatalog();
 if (params.get('lang') && LANGS[params.get('lang')]) S.setPref('lang', params.get('lang'));
 render();

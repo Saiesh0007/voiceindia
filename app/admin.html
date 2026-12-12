@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Bolo Khata · Admin</title>
+  <meta name="robots" content="noindex">
+  <link rel="icon" href="icon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@600;700;800&family=Mukta:wght@400;600;700&display=swap" media="print" onload="this.media='all'">
+  <style>
+    :root { --ground: #F7F5F0; --surface: #FFFFFF; --ink: #1A1A17; --muted: #5E5B53; --line: #E7E2D6; --pen: #2340A8; --pen-tint: #E9EDFB;
+      --good: #05704A; --good-tint: #E3F3EA; --bad: #B42318; --bad-tint: #FDECEA; --note: #FFF4CC; --note-ink: #4A3B00; --night: #12204D; }
+    * { box-sizing: border-box; }
+    body { margin: 0; background: var(--ground); color: var(--ink); font: 16px/1.45 'Mukta', system-ui, sans-serif; }
+    h1, h2 { font-family: 'Baloo 2', system-ui, sans-serif; letter-spacing: -.01em; }
+    button, input { font: inherit; }
+    button { cursor: pointer; }
+    .wrap { max-width: 1180px; margin: 0 auto; padding: 24px 20px 64px; }
+    .login { max-width: 360px; margin: 12vh auto; background: var(--surface); border: 1px solid var(--line); border-radius: 20px; padding: 28px; }
+    .login h1 { margin: 0 0 4px; font-size: 28px; }
+    .login p { margin: 0 0 18px; color: var(--muted); }
+    label { display: grid; gap: 4px; margin-bottom: 12px; font-weight: 600; font-size: 14px; color: var(--muted); }
+    input { padding: 11px 12px; border-radius: 12px; border: 1px solid var(--line); background: #fff; color: var(--ink); font-size: 16px; }
+    input:focus-visible, button:focus-visible { outline: 3px solid var(--pen-tint); outline-offset: 1px; border-color: var(--pen); }
+    .btn { padding: 11px 16px; border-radius: 12px; border: 1px solid var(--line); background: var(--surface); font-weight: 700; color: var(--ink); }
+    .btn.primary { background: var(--pen); color: #fff; border-color: var(--pen); width: 100%; }
+    .btn.small { padding: 6px 10px; font-size: 14px; border-radius: 10px; }
+    .btn.danger { color: var(--bad); }
+    .err { padding: 10px 12px; border-radius: 12px; background: var(--bad-tint); color: var(--bad); font-weight: 600; margin: 0 0 12px; }
+    header { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 20px; }
+    header h1 { margin: 0; font-size: 26px; }
+    header p { margin: 0; color: var(--muted); font-size: 14px; }
+    header .actions { display: flex; gap: 8px; }
+    .hero { background: var(--night); color: #fff; border-radius: 20px; padding: 22px 24px; display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 18px; }
+    .hero .label { width: 100%; color: #C9D3F5; font-weight: 600; }
+    .hero .value { font: 700 52px/1 'Baloo 2', system-ui, sans-serif; font-variant-numeric: tabular-nums; }
+    .hero .sub { color: #C9D3F5; }
+    .kpis { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 12px; margin: 14px 0 28px; }
+    .tile { background: var(--surface); border: 1px solid var(--line); border-radius: 16px; padding: 14px 16px; }
+    .tile .label { color: var(--muted); font-size: 14px; font-weight: 600; }
+    .tile .value { font: 600 30px/1.15 'Baloo 2', system-ui, sans-serif; font-variant-numeric: tabular-nums; margin-top: 2px; }
+    .tile .delta { font-size: 13px; font-weight: 600; color: var(--muted); }
+    .tile .delta.up { color: var(--good); }
+    section { margin-top: 28px; }
+    section h2 { font-size: 21px; margin: 0 0 10px; display: flex; justify-content: space-between; align-items: baseline; }
+    section h2 small { font: 600 14px 'Mukta', sans-serif; color: var(--muted); }
+    .table-wrap { background: var(--surface); border: 1px solid var(--line); border-radius: 16px; overflow-x: auto; }
+    table { border-collapse: collapse; width: 100%; font-size: 15px; }
+    th, td { text-align: left; padding: 10px 14px; border-top: 1px solid var(--line); white-space: nowrap; }
+    thead th { border-top: 0; color: var(--muted); font-size: 13px; font-weight: 700; background: #FBFAF7; }
+    td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
+    .tag { display: inline-flex; align-items: center; gap: 4px; padding: 2px 9px; border-radius: 999px; font-size: 13px; font-weight: 700; }
+    .tag.on { background: var(--good-tint); color: var(--good); }
+    .tag.off { background: var(--bad-tint); color: var(--bad); }
+    .tag.demo { background: var(--pen-tint); color: var(--pen); }
+    .row-actions { display: flex; gap: 6px; }
+    .notice { margin: 14px 0 0; padding: 12px 14px; border-radius: 14px; background: var(--note); color: var(--note-ink); font-weight: 600; }
+    .notice code { font-size: 20px; letter-spacing: .08em; }
+    .detail { background: var(--pen-tint); }
+    .detail td { white-space: normal; }
+    .muted { color: var(--muted); }
+    .empty { padding: 18px; color: var(--muted); }
+    .privacy { margin-top: 32px; color: var(--muted); font-size: 14px; }
+  </style>
+</head>
+<body>
+  <div id="root" class="wrap"></div>
+  <script type="module" src="js/admin.js"></script>
+</body>
+</html>
