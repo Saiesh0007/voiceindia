@@ -14,7 +14,8 @@ The REST API behind Bolo Khata, for building another client such as a Flutter ap
 4. [Customer](#customer) · `/me`
 5. [Admin](#admin) · `/admin`
 6. [The ledger format used by sync](#the-ledger-format-used-by-sync)
-7. [Notes for a Flutter app](#notes-for-a-flutter-app)
+7. [Features built in the app, from this data](#features-built-in-the-app-from-this-data)
+8. [Notes for a Flutter app](#notes-for-a-flutter-app)
 
 ---
 
@@ -389,6 +390,79 @@ All under `/admin`, with the **admin** token. These routes show totals and manag
 | `seq` | the highest entry number, so new entries continue from `e16` |
 
 On upload the server cleans the data. It drops entries whose customer isn't in `customers`, entries with an amount of 0 or less, and unknown entry types. Text fields are cut to safe lengths.
+
+---
+
+## Features built in the app, from this data
+
+These run in the app, not on the server, so there's no endpoint for them. Another client builds them from the data above, the same way, so every app sends the same thing. The web app's code is in [app/js/app.js](../app/js/app.js) (`reminderText`, `weeklyDue`).
+
+### The reminder: an account statement (हिसाब पर्ची)
+
+When the shopkeeper reminds a customer, the WhatsApp message is an account statement, written in **the customer's language** (the customer's `lang`, else the app's language):
+
+```
+नमस्ते सुनीता दीदी,
+*शर्मा किराना*
+हिसाब पर्ची · नं. BK-C2-261213
+तारीख: 13 दिसं 2026
+ग्राहक: सुनीता दीदी (90000 00002)
+दुकान का फ़ोन: 90000 00001
+──────────────
+1 दिसं · उधार · ₹1,020
+   महीने का राशन
+5 दिसं · उधार · ₹380
+   दूध, ब्रेड, साबुन
+8 दिसं · जमा (UPI) · −₹500
+12 दिसं · उधार · ₹70
+   4 पैकेट पारले-जी × ₹10 = ₹40
+   2 मैगी × ₹15 = ₹30
+──────────────
+कुल उधार: ₹1,470
+कुल जमा: ₹500
+*बाकी: ₹970*
+UPI से भेजें: sharmakirana@okbank
+upi://pay?pa=sharmakirana%40okbank&pn=Sharma+Kirana&am=970&cu=INR&tn=Bolo+Khata
+बोलो खाता से भेजा गया · धन्यवाद!
+```
+
+**How to build it:**
+
+1. **Entries:** take the customer's entries (`GET /shop/customers/:id`, or the ledger), oldest first.
+2. **Where to start:** walk through them keeping a running balance. Start from the last entry where the balance went from 0 or less to more than 0. That's when the current unpaid run began.
+3. **Trim long histories:** show the **latest 10** of those entries. Carry anything older as `पिछला बाकी` (previous balance), calculated as `balance − total udhaar shown + total paid shown`, so the numbers always add up. Leave the line out when it's 0.
+4. **Header:**
+   - a greeting, then the shop name in `*bold*` (WhatsApp bold);
+   - `हिसाब पर्ची · नं. BK-<CUSTOMER ID>-<YYMMDD>`;
+   - the date;
+   - the customer's name and phone, if saved;
+   - the shop's phone (the shopkeeper's login phone).
+5. **Lines:**
+   - a udhaar (credit): `<date> · उधार · ₹<amount>`, then each item indented. When an item has a price, write `<qty> <unit> <name> × ₹<rate> = ₹<total>`; otherwise just its name.
+   - a payment: `<date> · जमा · −₹<amount>`, adding ` (UPI)` when `via` is `upi`.
+6. **Totals:** `कुल उधार` (total udhaar), `कुल जमा` (total paid), then `*बाकी: ₹<balance>*` in bold.
+7. **Payment and footer:** the UPI ID and `upi://pay` link when the shop has a UPI ID, then the footer.
+8. **Send it:** open `https://wa.me/91<phone>?text=<url-encoded message>`, then call `POST /shop/reminders { "customerId" }` so the UPI matching knows a reminder for that amount went out.
+
+The words in Hindi, Marathi and English are the `bill…` and `stmt…` strings in [app/js/i18n.js](../app/js/i18n.js).
+
+This is a **statement of account**, not a GST tax invoice. Don't label it as an invoice.
+
+### The weekly reminder prompt
+
+Every 7 days the home screen offers to remind everyone who owes and hasn't been reminded in a week:
+
+- **Who it counts:** customers with a balance above 0 whose last reminder (`GET /shop/reminders`, or `reminded` in the ledger) was 7 or more days ago, or never.
+- **When to show it:** only if at least one customer qualifies, and the prompt was last answered at least 7 days ago. The web app keeps that time on the phone as `weeklyAt`.
+- **"सबको रिमाइंडर भेजें"** (remind them all): set `weeklyAt` to now, and open the reminder list with exactly those customers ticked. Each one is then sent as above.
+- **"कल याद दिलाना"** (remind me tomorrow): set `weeklyAt` to now minus 6 days, so the prompt comes back in one day.
+
+Fully automatic sending (no tap) would need the WhatsApp Business Platform. It isn't used.
+
+### Other client-side pieces
+
+- **Saving a phone number by voice** ("सुनीता का नंबर 98765 43210"): the app parses the number and saves it with `PATCH /shop/customers/:id { "phone" }`, or in the ledger and then syncs.
+- **The supplier order:** the stock screen builds the message from `GET /shop/stock` (the `low` list). The suggested quantity for each item is `max(lowAt × 3 − qty, lowAt)`. It opens `https://wa.me/?text=<message>` with no number, so the shopkeeper picks whom to send it to.
 
 ---
 
