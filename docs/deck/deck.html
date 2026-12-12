@@ -62,6 +62,11 @@
   .phase .when { font: 800 30px/1.1 'Baloo 2'; color: var(--pen); }
   .phase h3 { font: 700 30px/1.15 'Baloo 2'; margin: 0 0 4px; }
   .phase p { font-size: 23px; line-height: 1.38; color: var(--muted); margin: 0; }
+  .roles { display: grid; grid-template-columns: 228px 228px 1fr; gap: 34px; margin-top: 26px; align-items: start; }
+  .role img { display: block; }
+  .role .n { font: 800 27px/1.1 'Baloo 2'; color: var(--pen); margin-top: 16px; }
+  .role .t { font-size: 20px; line-height: 1.36; color: var(--muted); margin-top: 6px; }
+  .wide { border-radius: 20px; box-shadow: 0 26px 60px rgba(18,32,77,.18); width: 100%; display: block; }
   .note { font-size: 19px; color: var(--muted); position: absolute; left: 130px; right: 130px; bottom: 36px; }
   .night .note { color: var(--night-text); }
 </style>
@@ -138,7 +143,8 @@
     <tr><td>Getting money back</td><td>Ask face to face</td><td>Shopkeeper sends a reminder</td><td>Announces the amount only</td><td class="us">Reminder, then the soundbox payment is matched to the right customer by itself</td></tr>
     <tr><td>Proof in a dispute</td><td>Handwriting</td><td>An entry in the app</td><td>—</td><td class="us">The customer’s own spoken “हाँ”, kept with the entry</td></tr>
     <tr><td>Knowing the shop</td><td>—</td><td>Reports, if typed in</td><td>Payment totals</td><td class="us">“कौन सा सामान कम है?” “इस हफ़्ते क्या बिका?” answered aloud</td></tr>
-    <tr><td>Cost to run</td><td>₹0</td><td>Varies</td><td>Device rental</td><td class="us">₹0: no AI API, no server, ledger on the phone</td></tr>
+    <tr><td>The customer’s view</td><td>Asks the shop</td><td>Per app, if offered</td><td>—</td><td class="us">One login shows what they owe at every shop</td></tr>
+    <tr><td>Cost to run</td><td>₹0</td><td>Varies</td><td>Device rental</td><td class="us">Paise per shop: understanding runs on the phone, no AI API</td></tr>
   </table>
 </section>
 
@@ -151,7 +157,7 @@
       <div class="tag">Moat</div>
       <div class="card" style="margin-bottom:18px"><h3>Verified credit history</h3><p>Credit the customer agreed to in their own voice, plus repayments confirmed by UPI. A typing app records what the shopkeeper says; we record both sides.</p></div>
       <div class="card" style="margin-bottom:18px"><h3>A language engine built on shop speech</h3><p>Phonetic matching across scripts, Indian number grammar, corrections mid-sentence. Every shop adds the way its customers really talk.</p></div>
-      <div class="card"><h3>₹0 marginal cost</h3><p>No per-request AI bill, so free stays free at a crore shops. Competitors who bolt on cloud AI pay for every entry.</p></div>
+      <div class="card"><h3>Near-zero cost per entry</h3><p>The voice understanding runs on the phone, so there’s no per-request AI bill; the server only stores and syncs. Competitors who bolt on cloud AI pay for every entry.</p></div>
     </div>
     <div>
       <div class="tag">Adoption</div>
@@ -175,10 +181,25 @@
   </div>
 </section>
 
+<!-- 7b. Accounts -->
+<section class="slide">
+  <div class="kicker">Technical depth and relevance · accounts, live now</div>
+  <h2>One app, three logins</h2>
+  <div class="roles">
+    <div class="role"><img class="phone" src="img/login.png" style="width:228px" alt=""><div class="n">Shopkeeper</div>
+      <div class="t">Phone + PIN, once a day. The phone stays the main copy and works offline; every change backs up to the server.</div></div>
+    <div class="role"><img class="phone" src="img/portal.png" style="width:228px" alt=""><div class="n">Customer</div>
+      <div class="t">Activates with a code from their shop, then sees what they owe at every shop, hears it aloud, pays by UPI.</div></div>
+    <div class="role"><img class="wide" src="img/admin.png" style="max-width:860px" alt=""><div class="n">Admin</div>
+      <div class="t">Credit outstanding, active shops, logins, collections, share of entries made by voice. Totals only: no customer’s ledger, numbers masked.</div>
+      <p class="say" style="font-size:27px;margin-top:20px">Every shop that invites its customers makes the app more useful at the next shop those customers visit.</p></div>
+  </div>
+</section>
+
 <!-- 8. Technical depth -->
 <section class="slide night">
   <div class="kicker">Technical depth and relevance · how it works</div>
-  <h2>Our own language engine. No AI API, no server.</h2>
+  <h2>Our own language engine. No AI API.</h2>
   <div class="pipe">
     <div class="box"><b>Hear</b><span>Browser speech recognition (hi-IN, mr-IN, en-IN), top 4 guesses</span></div>
     <div class="arrow">→</div>
@@ -188,13 +209,13 @@
     <div class="arrow">→</div>
     <div class="box"><b>Confirm</b><span>Ask only for what’s missing, read back, wait for “हाँ”, double-check big amounts</span></div>
     <div class="arrow">→</div>
-    <div class="box"><b>Act</b><span>Ledger, stock, payment matching, reminders, trends, all on the phone</span></div>
+    <div class="box"><b>Act &amp; sync</b><span>Ledger, stock, matching on the phone; backed up to PostgreSQL when online</span></div>
   </div>
   <div class="grid g4" style="margin-top:44px">
     <div class="card"><div class="stat">177</div><p style="margin-top:8px">off-script sentences in CI: plain English, messy Hinglish, fillers, unknown names, small talk</p></div>
-    <div class="card"><div class="stat">43</div><p style="margin-top:8px">automated tests on every push, plus end-to-end browser tests with a simulated mic</p></div>
+    <div class="card"><div class="stat">55</div><p style="margin-top:8px">automated tests (44 on the app, 11 on the API against the real database), plus browser tests with a simulated mic</p></div>
     <div class="card"><div class="stat">3</div><p style="margin-top:8px">languages in one parser, across two scripts, with Indian number words (ढाई सौ, सवा, दीडशे)</p></div>
-    <div class="card"><div class="stat">₹0</div><p style="margin-top:8px">to run. Static web app; the ledger and voice clips never leave the phone</p></div>
+    <div class="card"><div class="stat">Offline</div><p style="margin-top:8px">first: works with no signal, backs up later. PostgreSQL (Neon) and the API (Render) sit side by side in Singapore</p></div>
   </div>
 </section>
 
@@ -222,8 +243,8 @@
     <tr><td>A misheard entry breaks trust</td><td class="lvl-h">High</td><td>Nothing saves without a spoken “हाँ”. Big or unusual amounts are confirmed twice. Every entry keeps what was said and can be fixed in one tap.</td></tr>
     <tr><td>A UPI payment matched to the wrong person</td><td class="lvl-h">High</td><td>Auto-saved only with one clear signal, announced aloud with undo. Ties are asked by name; unclear payments wait in a “not matched” list. Android: read the payer’s name from the UPI notification.</td></tr>
     <tr><td>Noise and accents at the counter</td><td class="lvl-m">Medium</td><td>Push-to-talk, live transcript, four guesses, one follow-up question, typing as a fallback. Pilot target: 85%+ right first time, measured by language and noise.</td></tr>
-    <tr><td>Depends on browser speech (needs internet)</td><td class="lvl-m">Medium</td><td>The ledger works offline; typing and hand entry always work. Next: on-device Indic speech models (e.g. AI4Bharat) behind the same interface.</td></tr>
-    <tr><td>Privacy, consent and the DPDP Act</td><td class="lvl-m">Medium</td><td>Data and voice clips stay on the phone. Recording the customer is a visible step they speak into, and can be turned off. Sharing a credit history would need the customer’s explicit consent.</td></tr>
+    <tr><td>No signal, or the server is down</td><td class="lvl-m">Medium</td><td>The phone keeps the ledger and backs up later; if the server can’t be reached at login, the app still runs. Speech needs internet today; next, on-device Indic models (e.g. AI4Bharat).</td></tr>
+    <tr><td>Privacy, consent and the DPDP Act</td><td class="lvl-m">Medium</td><td>Voice clips never leave the phone. PINs are stored hashed; customers see only their own records, after a code from their shop; the admin sees totals, not ledgers. Sharing a credit history would need explicit consent.</td></tr>
     <tr><td>Habit change for busy shopkeepers</td><td class="lvl-m">Medium</td><td>No setup, works in their language, learns items as used. Onboarded in person by people shops already trust.</td></tr>
     <tr><td>Lending rules (RBI digital lending)</td><td class="lvl-m">Medium</td><td>We would only refer, with consent, to regulated lenders. We don’t lend.</td></tr>
   </table>
@@ -235,7 +256,7 @@
   <h2>Free ledger. Revenue from what it makes possible.</h2>
   <div class="grid g2" style="gap:48px;margin-top:34px">
     <div>
-      <div class="phase"><div class="when">Free</div><div><h3>The voice ledger, for every shop</h3><p>Entries, reminders, soundbox matching, stock and trends. ₹0 marginal cost lets it stay free.</p></div></div>
+      <div class="phase"><div class="when">Free</div><div><h3>The voice ledger, for every shop</h3><p>Entries, reminders, soundbox matching, stock and trends. A few paise of server per shop lets it stay free.</p></div></div>
       <div class="phase"><div class="when">Lending</div><div><h3>Referral fees from regulated lenders</h3><p>With consent, a verified history helps the shop get working capital, and later its customers.</p></div></div>
       <div class="phase"><div class="when">Ordering</div><div><h3>Distributor orders from low stock</h3><p>“मैगी सिर्फ़ 10 पैकेट बचे” becomes an order to the distributor.</p></div></div>
       <div class="phase"><div class="when">Premium</div><div><h3>Backup, a family phone, auto reminders</h3><p>For shops that grow.</p></div></div>
@@ -271,7 +292,7 @@
       <p class="lead" style="margin-top:32px">Hold the mic and say:</p>
       <p class="say" style="margin-top:6px">“सुनीता दीदी को 4 पैकेट पारले जी और 2 मैगी”</p>
       <p class="lead" style="margin-top:14px">Then tap <b style="color:#fff">कैसे समझा?</b> to see how it understood you.</p>
-      <p class="lead" style="font-size:28px;margin-top:36px;color:#fff"><b>Live:</b> saiesh0007.github.io/voiceindia<br><b>Code:</b> github.com/Saiesh0007/voiceindia</p>
+      <p class="lead" style="font-size:28px;margin-top:36px;color:#fff"><b>Live:</b> saiesh0007.github.io/voiceindia<br><b>Code:</b> github.com/Saiesh0007/voiceindia<br><b>Demo login:</b> shop 9000000001 · customer 9000000002 · PIN 1234</p>
     </div>
     <img class="phone" src="img/xray.png" style="width:420px" alt="">
   </div>
