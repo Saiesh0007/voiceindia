@@ -1,7 +1,7 @@
 // Run: node --test tests/
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { parseCommand, parseBest, parseYesNo, parseAmount, parseChoice, parseName, parseLater, setCatalog, HINDI_COUNT } from '../app/js/parser.js';
+import { parseCommand, parseBest, parseYesNo, parseAmount, parseChoice, parseName, parseLater, setCatalog, HINDI_COUNT, wakeSplit } from '../app/js/parser.js';
 import { buildCatalog, priceLines, unitPrice } from '../app/js/pricing.js';
 import { matchPayment } from '../app/js/match.js';
 import { stockDelta, lowStock, trends, baseQty } from '../app/js/insights.js';
@@ -496,4 +496,27 @@ test('"paid everything" means the full balance, not a question', () => {
   assert.equal(p('Vikas cleared 650').amount, 650);
   assert.equal(p('Sunita ka poora hisaab batao').intent, 'check_balance');
   assert.equal(p('Sunita ne 500 diye').full, undefined);
+});
+
+test('"मुनीम जी" wakes the app: the name, then the task', () => {
+  assert.deepEqual(wakeSplit('मुनीम जी'), { rest: '' });
+  assert.deepEqual(wakeSplit('मुनीम जी, सुनीता 200 उधार'), { rest: 'सुनीता 200 उधार' });
+  assert.deepEqual(wakeSplit('मुनिमजी रमेश को 50'), { rest: 'रमेश को 50' });
+  assert.deepEqual(wakeSplit('Munim ji Sunita 200 udhaar'), { rest: 'Sunita 200 udhaar' });
+  assert.deepEqual(wakeSplit('muneem ji'), { rest: '' });
+  assert.deepEqual(wakeSplit('Munim G'), { rest: '' });
+  assert.deepEqual(wakeSplit('अरे मुनीम जी, आज का हिसाब'), { rest: 'आज का हिसाब' });
+  // shop talk without the name never wakes it
+  for (const t of ['सुनीता 200 उधार', 'कम्युनिटी हॉल', 'मनी मनी', 'Sunita paid 200', '']) assert.equal(wakeSplit(t), null, t);
+});
+
+test('"मुनीम जी चालू/बंद करो" turns hands-free on and off; anything else is a task', () => {
+  assert.equal(p('मुनीम जी चालू करो').intent, 'munim');
+  assert.equal(p('मुनीम जी चालू करो').mode, 'on');
+  assert.equal(p('मुनीम जी बंद करो').mode, 'off');
+  assert.equal(p('munim ji band karo').mode, 'off');
+  assert.equal(p('मुनीम जी').intent, 'munim');
+  assert.equal(p('मुनीम जी आज का हिसाब').intent, 'daily_summary');
+  assert.equal(p('मुनीम जी undo करो').intent, 'undo');
+  assert.notEqual(p('मुनीम जी सुनीता 200 उधार').intent, 'munim');
 });

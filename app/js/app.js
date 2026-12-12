@@ -3,7 +3,7 @@
 
 import * as S from './store.js';
 import { t, LANGS, money, dateLabel, shortDate } from './i18n.js';
-import { parseBest, parseYesNo, parseAmount, parseChoice, parseName, parseLater, setCatalog } from './parser.js';
+import { parseBest, parseYesNo, parseAmount, parseChoice, parseName, parseLater, setCatalog, wakeSplit } from './parser.js';
 import { priceLines, unitPrice, toBase } from './pricing.js';
 import { matchPayment } from './match.js';
 import { stockDelta, lowStock, lowAt, trends, baseQty } from './insights.js';
@@ -24,6 +24,7 @@ const ui = { view: 'home', cid: null, flash: null, remind: { picked: null, queue
 const flow = { pending: null, failures: 0, token: 0, sheet: null };
 const BIG = 5000;
 const counter = { on: false, lastAuto: null, lastHeard: null, wake: null };
+const munim = { on: false }; // hands-free: "मुनीम जी" wakes the app, no tap needed
 const recent = { asked: {} }; // customer id -> when their balance was last asked
 
 // ---------------------------------------------------------------- items
@@ -170,6 +171,7 @@ function viewHome() {
         <button class="icon-btn" data-act="settings" aria-label="${esc(L.settings)}">${icon('gear', 22)}</button>
       </div>
     </header>
+    ${munimBar(true)}
     ${counter.on ? `<button class="counter-bar" data-act="counter"><span class="rec"></span><span class="txt"><b>${esc(L.counter)}</b><span id="counter-text">${esc(L.counterHint)}…</span></span>${icon('stop', 22)}</button>` : ''}
     ${weekly ? `<div class="weekly-card" role="status"><div class="txt"><b>${esc(L.weeklyTitle)}</b>
         <span>${esc(L.weeklyLine(weekly.length, money(weekly.reduce((a, x) => a + x.bal, 0))))}</span></div>
@@ -199,6 +201,12 @@ function viewDock() {
   </div>`;
 }
 
+// Hands-free: a bar while "मुनीम जी" listens (on every screen); on home, a button to turn it on.
+function munimBar(home) {
+  if (!V.canListen()) return '';
+  if (munim.on) return `<button class="counter-bar munim-bar" data-act="munim" aria-pressed="true"><span class="rec"></span><span class="txt"><b>${esc(L.munimTitle)}</b><span id="munim-text">${esc(L.munimHint)}</span></span>${icon('stop', 22)}</button>`;
+  return home ? `<button class="munim-pill" data-act="munim" aria-pressed="false">${icon('mic', 20, 2.2)}<span class="txt">${esc(L.munimPill)}</span><span class="go">${esc(L.munimStart)}</span></button>` : '';
+}
 function viewCustomer() {
   const c = S.customer(ui.cid);
   const bal = S.balance(c.id), days = S.dueDays(c.id);
@@ -219,6 +227,7 @@ function viewCustomer() {
   }).join('');
   const r = S.remindedDays(c.id);
   return `<div class="sub-top"><button class="back" data-act="home" aria-label="${esc(L.back)}">${icon('back', 26)}</button><h1>${esc(nm(c))}</h1></div>
+    ${munimBar(false)}
     <section class="hero card">
       ${avatar(c, 'lg')}
       <div class="who">${esc(nm(c))}</div>
@@ -493,8 +502,11 @@ async function startCommand() {
   });
   if (my !== flow.token) return;
   if (res.error) { hideListen(); return listenError(res.error); }
-  const parsed = parseBest(res.alternatives, S.get().customers);
-  setTranscript(parsed.transcript || res.alternatives[0]);
+  return understood(parseBest(res.alternatives, S.get().customers), my, res.alternatives[0]);
+}
+/** Show what was understood, then act on it: the same for a mic press and for "मुनीम जी, …". */
+async function understood(parsed, my, said) {
+  setTranscript(parsed.transcript || said);
   const st = $('#l-status'); if (st) st.textContent = L.understood;
   showChips(parsed);
   $('#listen').classList.remove('hearing');
@@ -591,6 +603,10 @@ function handleParsed(p, via) {
       flow.failures = 0;
       if (p.mode === 'off') { if (counter.on) return stopCounter(); return say(L.counterOff); }
       return counter.on ? say(L.counterOnSay) : startCounter();
+    case 'munim':
+      flow.failures = 0;
+      if (p.mode === 'off') { if (munim.on) return stopMunim(); return say(L.munimOff); }
+      return munim.on ? say(L.munimOnSay) : startMunim();
     case 'stock_in': flow.failures = 0; return stockIn(p);
     case 'cash_sale':
       flow.failures = 0;
@@ -1219,6 +1235,7 @@ async function doLogout() {
   if (role() === 'shopkeeper' && localStorage.getItem(DIRTY)) { toast(L.logoutPending, 'warn'); return say(L.logoutPending); }
   closeSheet();
   if (counter.on) stopCounter(true);
+  if (munim.on) stopMunim(true);
   await API.logout();
   S.replaceState({}, null); // nothing of this shop stays on a shared phone
   ui.view = 'home'; ui.portal = null; ui.login = { tab: 'shop', mode: 'login', error: '', busy: false };
@@ -1317,35 +1334,78 @@ function openUnmatched() {
 }
 
 // ---- counter mode: listen for the soundbox while the shop runs
+// One always-on listener serves both counter mode (the soundbox) and hands-free mode (मुनीम जी).
+const always = () => counter.on || munim.on;
 const setCounterText = txt => { const el = $('#counter-text'); if (el) el.textContent = txt; };
+const setMunimText = txt => { const el = $('#munim-text'); if (el) el.textContent = txt; };
+async function holdScreen() {
+  if (counter.wake) return;
+  try { counter.wake = navigator.wakeLock ? await navigator.wakeLock.request('screen') : null; } catch (e) { counter.wake = null; }
+}
+function releaseScreen() { if (!always() && counter.wake) { counter.wake.release().catch(() => {}); counter.wake = null; } }
 async function startCounter() {
   if (!V.canListen()) { toast(L.noSpeech, 'warn'); return; }
   counter.on = true;
-  try { counter.wake = navigator.wakeLock ? await navigator.wakeLock.request('screen') : null; } catch (e) { counter.wake = null; }
+  await holdScreen();
   ui.view = 'home'; render();
   await say(L.counterOnSay);
   counterLoop();
 }
 function stopCounter(quiet) {
   counter.on = false;
-  if (!flow.sheet && $('#listen').hidden) V.stopListening(true);
-  if (counter.wake) { counter.wake.release().catch(() => {}); counter.wake = null; }
+  if (!always() && !flow.sheet && $('#listen').hidden) V.stopListening(true);
+  releaseScreen();
   render();
   if (!quiet) say(L.counterOff);
+}
+async function startMunim() {
+  if (!V.canListen()) { toast(L.noSpeech, 'warn'); openType(); return; }
+  munim.on = true;
+  await holdScreen();
+  ui.view = 'home'; render();
+  await say(L.munimOnSay);
+  counterLoop();
+}
+function stopMunim(quiet) {
+  munim.on = false;
+  if (!always() && !flow.sheet && $('#listen').hidden) V.stopListening(true);
+  releaseScreen();
+  render();
+  if (!quiet) say(L.munimOff);
+}
+// "मुनीम जी" heard: act on the rest of the sentence, or answer "जी?" and listen for the task.
+async function munimWake(alts) {
+  const customers = S.get().customers;
+  const whole = parseBest(alts, customers);
+  if (whole.intent === 'munim') return whole.mode === 'off' ? stopMunim() : munimListen();
+  const rest = alts.map(wakeSplit).filter(w => w && w.rest.length > 1).map(w => w.rest);
+  if (rest.length) {
+    const p = parseBest(rest, customers);
+    if (p.intent !== 'unknown') { V.chime('ok'); raceStart(); const my = ++flow.token; showListen(); return understood(p, my, rest[0]); }
+  }
+  return munimListen();
+}
+async function munimListen() {
+  V.chime('ok'); V.vibrate(30);
+  setMunimText(L.munimYes);
+  await say(L.munimYes);
+  return startCommand();
 }
 async function counterLoop() {
   if (counter.looping) return;
   counter.looping = true;
   try {
-    while (counter.on) {
+    while (always()) {
       if (flow.sheet || !$('#listen').hidden || V.isListening() || V.isSpeaking() || document.hidden) { await wait(400); continue; }
-      setCounterText(L.counterHint + '…');
-      const res = await V.listen(lang(), { maxMs: 12000, onInterim: x => setCounterText('“' + x + '”') });
-      if (!counter.on) break;
+      setCounterText(L.counterHint + '…'); setMunimText(L.munimHint);
+      const res = await V.listen(lang(), { maxMs: 12000, onInterim: x => { setCounterText('“' + x + '”'); setMunimText('“' + x + '”'); } });
+      if (!always()) break;
       if (res.error) {
         if (res.error === 'denied' || res.error === 'network' || res.error === 'unsupported') {
           toast(res.error === 'denied' ? L.micDenied : res.error === 'network' ? L.netErr : L.noSpeech, 'warn');
-          stopCounter(true); break;
+          if (counter.on) stopCounter(true);
+          if (munim.on) stopMunim(true);
+          break;
         }
         await wait(200); continue;
       }
@@ -1354,6 +1414,8 @@ async function counterLoop() {
   } finally { counter.looping = false; }
 }
 async function counterHeard(alts) {
+  if (munim.on && alts.some(a => wakeSplit(a))) return munimWake(alts);
+  if (!counter.on) return; // hands-free only: everything without "मुनीम जी" is shop talk
   const p = parseBest(alts, S.get().customers);
   if (p.intent === 'upi_received') {
     const now = Date.now(), last = counter.lastHeard;
@@ -2078,6 +2140,7 @@ const actions = {
   'ip-go': () => { const v = parseAmount(($('#ip') || {}).value || ''); if (!v) { $('#ip').focus(); return; } cancelListening(); learnItem(flow.itemLine, v, flow.pending); proceed(); },
   'ip-skip': () => { cancelListening(); flow.itemLine.skip = true; proceed(); },
   counter: () => (counter.on ? stopCounter() : startCounter()),
+  munim: () => (munim.on ? stopMunim() : startMunim()),
   unmatched: () => openUnmatched(),
   'upi-pick': el => { cancelListening(); upiAssign(el.dataset.id); },
   'upi-other': () => { cancelListening(); upiOther(); },

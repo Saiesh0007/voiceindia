@@ -141,6 +141,10 @@ const SPEAKW = set(['bolo', 'बोलो', 'boliye', 'बोलिए', 'baat',
 const COUNTERW = set(['counter', 'काउंटर', 'kaunter', 'soundbox', 'साउंडबॉक्स']);
 const ONW = set(['chalu', 'चालू', 'shuru', 'शुरू', 'on', 'start', 'karo', 'करो', 'kholo', 'खोलो']);
 const OFFW = set(['band', 'बंद', 'off', 'stop', 'ruko', 'रुको', 'bandh']);
+// "मुनीम जी": the hands-free wake word. On/off by voice only when nothing else is said.
+const MUNIMW = set(['munim', 'muneem', 'मुनीम', 'मुनिम', 'मुनीमजी', 'munimji']);
+const MUNIM_FILL = set(['ji', 'jee', 'जी', 'mode', 'मोड', 'hands', 'free', 'handsfree', 'हैंड्स', 'फ्री', 'ko', 'को', 'kar', 'कर', 'karo', 'करो', 'do', 'दो',
+  'dijiye', 'दीजिए', 'kijiye', 'कीजिए', 'ab', 'अब', 'hey', 'हे', 'are', 'अरे', 'suno', 'सुनो', 'please', 'jao', 'जाओ', 'ho', 'हो', 'ja', 'जा', 'aa', 'आ', 'kara', 'करा']);
 const DOUBLE = set(['double', 'dabal', 'डबल']), TRIPLE = set(['triple', 'tripal', 'ट्रिपल']);
 // "later" when asked whose payment it was
 const LATER = set(['baad', 'बाद', 'later', 'nantar', 'नंतर', 'skip']);
@@ -599,6 +603,7 @@ function parseSimple(text, customers) {
   if (has(PHONEW) && person) { intent = 'set_phone'; explicit = true; phone = phoneIn(text); }
   else if (langHit && noPerson && !groups.length && (has(SPEAKW) || tokens.length <= 2)) { intent = 'set_lang'; explicit = true; langTo = langHit; }
   else if (has(COUNTERW) && noPerson && !groups.length) { intent = 'counter'; explicit = true; mode = has(OFFW) ? 'off' : 'on'; }
+  else if (has(MUNIMW) && !groups.length && keys.every(k => !k || MUNIMW.has(k) || MUNIM_FILL.has(k) || ONW.has(k) || OFFW.has(k))) { intent = 'munim'; explicit = true; mode = has(OFFW) ? 'off' : 'on'; }
   else if (remind && amount === null && (customer || match.candidates.length > 1)) { intent = 'remind_one'; explicit = true; }
   else if (undo) { intent = 'undo'; explicit = true; }
   else if (remind && amount === null) { intent = 'send_reminders'; explicit = true; }
@@ -644,7 +649,7 @@ function parseSimple(text, customers) {
     amount,
     customer: customer || null,
     candidates: customer ? [] : match.candidates,
-    newName: customer || match.candidates.length || ['top_due', 'upi_received', 'set_price', 'ask_price', 'stock_in', 'cash_sale', 'sales_trend', 'stock_query', 'set_lang', 'counter'].includes(intent) ? null : newName,
+    newName: customer || match.candidates.length || ['top_due', 'upi_received', 'set_price', 'ask_price', 'stock_in', 'cash_sale', 'sales_trend', 'stock_query', 'set_lang', 'counter', 'munim'].includes(intent) ? null : newName,
     items,
     lines,
     confidence: Math.min(1, Math.round(confidence * 100) / 100),
@@ -818,7 +823,7 @@ export function parseCommand(text, customers) {
 
 /** Pick the best parse among recogniser alternatives (N-best list). */
 export function parseBest(alternatives, customers) {
-  const rank = { multi: 4, set_phone: 3, remind_one: 3, set_lang: 2, counter: 2, upi_received: 3, set_price: 2, ask_price: 2, stock_in: 3, cash_sale: 3, sales_trend: 2, stock_query: 2, add_credit: 3, add_payment: 3, check_balance: 2, daily_summary: 2, top_due: 2, send_reminders: 2, undo: 2, unknown: 0 };
+  const rank = { multi: 4, set_phone: 3, remind_one: 3, set_lang: 2, counter: 2, munim: 2, upi_received: 3, set_price: 2, ask_price: 2, stock_in: 3, cash_sale: 3, sales_trend: 2, stock_query: 2, add_credit: 3, add_payment: 3, check_balance: 2, daily_summary: 2, top_due: 2, send_reminders: 2, undo: 2, unknown: 0 };
   let best = null, bestScore = -1, bestIdx = 0;
   const heard = [];
   alternatives.filter(Boolean).forEach((t, i) => {
@@ -831,6 +836,19 @@ export function parseBest(alternatives, customers) {
   });
   if (best) { best.heard = heard; best.picked = bestIdx; }
   return best || parseCommand('', customers);
+}
+
+/**
+ * The wake word in a sentence heard while hands-free: "मुनीम जी, सुनीता 200 उधार".
+ * Returns null when it isn't there, else { rest } with whatever came after it ('' when only the name was said).
+ */
+const WAKE = /(?:^|[\s,.!?।])(?:मुन[ीि]म|munee?m|munim|moonee?m)(?:\s*(?:जी|ji|jee|g)\b|\s*जी)?/iu;
+export function wakeSplit(text) {
+  const t = String(text || '');
+  const m = WAKE.exec(' ' + t);
+  if (!m) return null;
+  const rest = (' ' + t).slice(m.index + m[0].length).replace(/^[\s,.!?।:-]+/u, '').trim();
+  return { rest };
 }
 
 // ------------------------------------------------------------------ short replies

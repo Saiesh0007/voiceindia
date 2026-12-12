@@ -345,6 +345,11 @@ svg { flex: none; }
 
 /* ---- counter mode and UPI payments */
 .icon-btn.on { background: var(--jama); color: #fff; border-color: var(--jama); }
+.munim-pill { display: flex; align-items: center; gap: 10px; width: calc(100% - 32px); margin: 0 16px 12px; padding: 10px 12px 10px 14px; border-radius: 16px; background: var(--pen-tint, #E9EDFB); color: var(--pen, #2340A8); border: 0; text-align: left; font: inherit; }
+.munim-pill .txt { flex: 1; min-width: 0; font-size: 15px; font-weight: 600; line-height: 1.3; }
+.munim-pill .go { flex: none; padding: 6px 12px; border-radius: 999px; background: var(--pen, #2340A8); color: #fff; font-weight: 700; font-size: 14px; }
+.counter-bar.munim-bar { background: var(--pen, #2340A8); }
+.munim-bar #munim-text { font-size: 14px; color: #DDE4FF; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .counter-bar { display: flex; align-items: center; gap: 12px; width: calc(100% - 32px); margin: 0 16px 12px; padding: 12px 14px; border-radius: 16px; background: var(--night); color: #fff; text-align: left; }
 .counter-bar .rec { width: 10px; height: 10px; border-radius: 50%; background: #3DDC84; animation: blink 1.2s infinite; flex: none; }
 .counter-bar .txt { flex: 1; min-width: 0; display: flex; flex-direction: column; }
