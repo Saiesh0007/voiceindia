@@ -67,6 +67,7 @@ Other things you can say:
 | *(speaker button)* Counter mode | Listens for the soundbox hands-free all day, ignores shop talk, and takes "गलत" right after a match as undo |
 | *(after an udhaar entry)* | The customer says "हाँ" in their own voice; the clip stays on the phone with the entry, for any later dispute |
 | 50 पैकेट पारले जी आया · 4 पारले जी नकद | Stock in, and cash sales; udhaar with items takes stock off the shelf too. Low stock is spoken: *"मैगी सिर्फ़ 10 पैकेट बचे हैं, ऑर्डर कर लीजिए"* |
+| सुनीता को 13 मैगी *(12 in stock)* | Never bills more than the shelf holds: bills 12, says *"मैगी स्टॉक में सिर्फ़ 12 पैकेट हैं"*, shows the stock on the card, and − / + let the shopkeeper change the count (capped at the stock). Shared across one sentence, so two customers can't both take the last packets; nothing in stock means nothing saved |
 | कौन सा सामान कम है? · इस हफ़्ते सबसे ज़्यादा क्या बिका? | Low stock with a one-tap WhatsApp order to the supplier; sales trends for today, 7 days and 30 days: most and least sold, cash vs udhaar, top customers, change from the period before |
 | मोहन जी का 24000 उधार | A large or unusual amount gets a second "पक्का?" check |
 | सुनीता का कितना बाकी है? | Opens her ledger and says the balance and how many days it's been due |

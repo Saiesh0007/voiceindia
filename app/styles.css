@@ -410,3 +410,13 @@ svg { flex: none; }
 .load-fail h1 { font: 800 40px/1.1 var(--display); margin: 0; }
 .load-fail p { color: var(--muted); font-size: 18px; line-height: 1.5; max-width: 420px; }
 .load-fail button { margin-top: 12px; padding: 14px 22px; border-radius: 16px; background: var(--pen); color: #fff; font-weight: 700; font-size: 18px; }
+
+/* ---- bill counts limited by stock */
+.bill-row { align-items: center; }
+.bill-row .right-side { display: flex; align-items: center; gap: 10px; flex: none; }
+.qty-step { display: inline-flex; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
+.qty-step button { width: 36px; height: 32px; font: 700 20px/1 var(--display); color: var(--pen); background: var(--surface); }
+.qty-step button + button { border-left: 1px solid var(--line); }
+.qty-step button:disabled { color: var(--line2); }
+.warn.short { align-items: flex-start; }
+.warn.short small { font-weight: 600; opacity: .8; }

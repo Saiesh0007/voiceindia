@@ -4,9 +4,9 @@
 import * as S from './store.js';
 import { t, LANGS, money, dateLabel } from './i18n.js';
 import { parseBest, parseYesNo, parseAmount, parseChoice, parseName, parseLater, setCatalog } from './parser.js';
-import { priceLines, unitPrice } from './pricing.js';
+import { priceLines, unitPrice, toBase } from './pricing.js';
 import { matchPayment } from './match.js';
-import { stockDelta, lowStock, lowAt, trends } from './insights.js';
+import { stockDelta, lowStock, lowAt, trends, baseQty } from './insights.js';
 import * as V from './voice.js';
 import * as R from './recorder.js';
 
@@ -502,6 +502,7 @@ function proceed() {
     const ask = itemToAsk(p);
     if (ask) return askItemPrice(ask);
     refreshBill(p);
+    if (allOutOfStock(p)) return;
     if (p.amount === null || p.amount === undefined) return askAmount();
     return saveCash();
   }
@@ -520,16 +521,64 @@ function proceed() {
   const ask = itemToAsk(p);
   if (ask) return askItemPrice(ask);
   refreshBill(p);
+  if (allOutOfStock(p)) return;
   if (p.amount === null || p.amount === undefined) return askAmount();
   return showConfirm();
 }
 
 // ---- items in an entry: price them, learn new ones
 /** Work out the bill; with no amount said, the bill is the amount. */
-function refreshBill(p) {
-  if (!p.lines || !p.lines.length) { p.bill = null; return; }
+function refreshBill(p, left = {}) {
+  if (!p.lines || !p.lines.length) { p.bill = null; p.shorts = []; return; }
+  p.shorts = p.type === 'credit' || p.purpose === 'cash' ? capToStock(p.lines, left) : [];
   p.bill = priceLines(p.lines, cat());
-  if ((p.amount === null || p.amount === undefined || p.fromBill) && p.bill.complete && p.bill.total > 0) { p.amount = p.bill.total; p.fromBill = true; }
+  if (p.amount === null || p.amount === undefined || p.fromBill) {
+    if (p.bill.complete && p.bill.total > 0) { p.amount = p.bill.total; p.fromBill = true; }
+    else if (p.fromBill) { p.amount = null; p.fromBill = false; }
+  }
+}
+/**
+ * Never bill more than the shelf holds: "13 Maggi" with 12 in stock becomes 12.
+ * `left` carries what earlier lines (or earlier entries in one sentence) took.
+ * Returns the lines that were cut, with what was asked and what was there.
+ */
+function capToStock(lines, left) {
+  const st = S.get().stock, c = cat(), shorts = [];
+  for (const l of lines) {
+    if (!l.id || l.worth || st[l.id] === undefined || !c[l.id] || !c[l.id].unit) continue;
+    const it = c[l.id];
+    if (!(l.id in left)) left[l.id] = st[l.id];
+    l.maxBase = left[l.id];
+    const need = baseQty(l, c);
+    if (need === null) continue;
+    if (need > left[l.id] + 1e-9) {
+      if (!l.asked) l.asked = { qty: l.qty === null || l.qty === undefined ? 1 : l.qty, unit: l.unit };
+      const per = l.unit ? toBase(it, 1, l.unit) : 1;
+      const inUnit = left[l.id] / per;
+      if (l.unit && Math.abs(inUnit - Math.round(inUnit)) < 1e-9) l.qty = Math.round(inUnit);
+      else { l.qty = left[l.id]; l.unit = null; }
+      left[l.id] = 0;
+    } else left[l.id] = Math.round((left[l.id] - need) * 1000) / 1000;
+    if (l.asked) {
+      const askedBase = toBase(it, l.asked.qty, l.asked.unit);
+      if (askedBase !== null && askedBase > l.maxBase + 1e-9) shorts.push({ id: l.id, asked: l.asked, avail: l.maxBase });
+    }
+  }
+  return shorts;
+}
+const shortName = sh => itemName(sh.id);
+const askedText = sh => fmtQty(sh.asked.qty) + ' ' + unitName(sh.asked.unit || cat()[sh.id].unit);
+const availText = sh => fmtQty(sh.avail) + ' ' + unitName(cat()[sh.id].unit);
+const shortSayText = p => (p.shorts && p.shorts.length ? L.shortSay(p.shorts.map(sh => L.shortSayItem(shortName(sh), availText(sh)))) : '');
+const shortHTML = p => (p.shorts && p.shorts.length
+  ? `<div class="warn short">${icon('alert', 22)}<span><b>${esc(L.shortTitle)}</b><br>${p.shorts.map(sh => esc(L.shortItem(shortName(sh), askedText(sh), availText(sh)))).join('<br>')}<br><small>${esc(L.shortHint)}</small></span></div>` : '');
+/** Everything asked for is out of stock: say so and save nothing. */
+function allOutOfStock(p) {
+  if (!(p.shorts && p.shorts.length && p.bill && p.bill.complete && p.bill.total === 0)) return false;
+  closeSheet(); flow.pending = null;
+  const m = L.outOfStock(p.shorts.map(shortName));
+  toast(m, 'warn'); say(m);
+  return true;
 }
 /** An item the shop hasn't taught yet: ask its price, or learn it from the amount said. */
 function itemToAsk(p) {
@@ -574,12 +623,22 @@ function askItemPrice(line) {
 function billHTML(p) {
   const b = p.bill;
   if (!b || !b.lines.some(l => l.total !== null)) return '';
-  const rows = b.lines.map(l => `<div class="bill-row"><span>${esc(lineText(l))}${l.price && !l.worth && l.total !== null ? ` <small>× ${money(l.price)}</small>` : ''}</span><span class="num">${l.total !== null ? money(l.total) : '—'}</span></div>`).join('');
+  const steppable = !p.inBatch && p.purpose !== 'cash';
+  const rows = b.lines.map((l, i) => {
+    const src = p.lines[i];
+    const it = src && src.id ? cat()[src.id] : null;
+    const canStep = steppable && it && it.unit && !src.worth && src.qty !== null && src.qty !== undefined;
+    const step = canStep ? stepOf(src, it) : 0;
+    const atMax = canStep && src.maxBase !== undefined && toBase(it, src.qty + step, src.unit) > src.maxBase + 1e-9;
+    const stepper = canStep ? `<span class="qty-step"><button data-act="qty-dec" data-i="${i}" aria-label="−" ${src.qty - step < 0 ? 'disabled' : ''}>−</button><button data-act="qty-inc" data-i="${i}" aria-label="+" ${atMax ? 'disabled' : ''}>+</button></span>` : '';
+    return `<div class="bill-row"><span>${esc(lineText(l))}${l.price && !l.worth && l.total !== null ? ` <small>× ${money(l.price)}</small>` : ''}</span><span class="right-side">${stepper}<span class="num">${l.total !== null ? money(l.total) : '—'}</span></span></div>`;
+  }).join('');
   const total = b.complete ? `<div class="bill-row total"><span>${esc(L.billTotal)}</span><span class="num">${money(b.total)}</span></div>` : '';
   const diff = b.complete && !p.fromBill && b.total !== p.amount
     ? `<p class="bill-diff">${esc(L.billDiff(b.total))} <button class="link-btn" data-act="use-bill">${esc(L.useBill(b.total))}</button></p>` : '';
   return `<div class="bill">${rows}${total}</div>${diff}`;
 }
+const stepOf = (l, it) => ((l.unit || it.unit) === 'kg' || (l.unit || it.unit) === 'l' ? 0.5 : 1);
 const itemsSaid = p => (p.bill && p.bill.lines.length ? p.bill.lines.map(lineText) : (p.items || []).map(itemName));
 const linesToSave = p => (p.bill ? p.bill.lines.map(({ id, newItem, qty, unit, worth, price, total }) => ({ id: id || null, ...(newItem ? { newItem } : {}), qty, unit, worth, price, total })) : null);
 
@@ -686,7 +745,7 @@ function saveCash() {
   const msg = L.cashSaved(itemsSaid(p).join(', '), p.amount);
   V.chime('ok'); render();
   toast(msg, 'ok', { undo: sale.id, act: 'undo-sale' });
-  say(msg + lowWarnText(stockOut));
+  say(shortSayText(p) + msg + lowWarnText(stockOut));
 }
 function stockQuery(p) {
   if (!(p.price && p.price.id)) return openStock(true);
@@ -744,6 +803,23 @@ function openTrends(period = 'week', spoken = false, least = false) {
     ${tr.slow.length ? `<h3 class="trend-h">${esc(L.slowItems)}</h3><ul class="rank slow">${tr.slow.map(itemRow).join('')}</ul>` : ''}
     ${tr.customers.length ? `<h3 class="trend-h">${esc(L.topCustomers)}</h3><ul class="rank">${tr.customers.slice(0, 3).map(custRow).join('')}</ul>` : ''}`, 'trends');
   if (spoken) say(trendSay(tr, least));
+}
+
+// ---- − / + on a bill line
+function changeQty(i, dir) {
+  const p = flow.pending;
+  const l = p && p.lines && p.lines[i];
+  if (!l) return;
+  const it = cat()[l.id];
+  const before = { qty: l.qty, unit: l.unit, amount: p.amount, fromBill: p.fromBill };
+  l.qty = Math.max(0, Math.round((l.qty + dir * stepOf(l, it)) * 100) / 100);
+  if (dir > 0 && l.maxBase !== undefined && toBase(it, l.qty, l.unit) > l.maxBase + 1e-9) { l.qty = before.qty; return; }
+  cancelListening(); V.stopSpeaking();
+  refreshBill(p);
+  // never leave a bill at ₹0
+  if (p.bill && p.bill.complete && p.bill.total === 0) { Object.assign(l, { qty: before.qty, unit: before.unit }); p.amount = before.amount; p.fromBill = before.fromBill; refreshBill(p); return; }
+  p.bigAsked = false; p.bigOk = false; p.quiet = true;
+  showConfirm();
 }
 
 // ---- remind one person, phone numbers and language by voice
@@ -1166,6 +1242,7 @@ function showConfirm() {
       <div class="bal-line"><span>${esc(L.balance)}</span><span class="num">${money(before)} → <b>${money(after)}</b></span></div>
       ${fix ? `<p class="fixed">${icon('check', 16, 2.6)}<span>${esc(L.corrected)}: <s>${esc(fix.from)}</s> → <b>${esc(fix.to)}</b></span></p>` : ''}
       ${fullClear ? `<p class="fixed">${icon('check', 16, 2.6)}<span>${esc(L.fullNote)}</span></p>` : ''}
+      ${shortHTML(p)}
       ${p.transcript && p.via !== 'hand' ? `<p class="said">${esc(L.youSaid)}: <q>${esc(p.transcript)}</q></p>` : ''}
       ${stageBig ? `<div class="warn">${icon('alert', 22)}<span>${esc(L.big(money(p.amount)))}</span></div>` : ''}
       ${earHTML(L.sayYesNo)}
@@ -1190,6 +1267,9 @@ function showConfirm() {
   // Say the correction back once: "ठीक है, ₹240 नहीं, ₹250।"
   if (fix && !stageBig && !p.fixSaid) { line = L.fixSay(fix.from, fix.to) + line; p.fixSaid = true; }
   if (fullClear && !stageBig) line = L.fullPrefix + line;
+  if (p.shorts && p.shorts.length && !stageBig && !p.shortSaid) { line = shortSayText(p) + line; p.shortSaid = true; }
+  // − / + taps re-draw the card without reading it all out again
+  if (p.quiet) { p.quiet = false; earHandler = handler; earLabel = L.sayYesNo; return; }
   sayThenListen(line, handler, L.sayYesNo);
 }
 
@@ -1250,10 +1330,12 @@ function resolveBatch() {
   if (!b) return;
   const open = b.list.find(x => !x.cid && !x.newName);
   if (open) { flow.pending = open; return askChoice(); }
+  const left = {}; // stock shared across the sentence: two customers can't both take the last packet
   for (const x of b.list) {
     const ask = itemToAsk(x);
     if (ask) { flow.pending = x; return askItemPrice(ask); }
-    refreshBill(x);
+    refreshBill(x, left);
+    if (x.shorts && x.shorts.length && x.bill && x.bill.complete && x.bill.total === 0) { flow.pending = x; if (allOutOfStock(x)) { flow.batch = null; return; } }
     if (x.amount === null || x.amount === undefined) { flow.pending = x; return askAmount(); }
   }
   flow.pending = { purpose: 'batch', via: b.via };
@@ -1280,7 +1362,8 @@ function showBatchConfirm() {
   const stageBig = p.bigAsked && !p.bigOk;
   const big = b.list.filter(isBig).map(x => money(x.amount)).join(', ');
   const html = rows.map(({ x, c, name, before, after, fix }) => {
-    const meta = [itemsSaid(x).join(', '), `${L.balance} ${money(before)} → ${money(after)}`].filter(Boolean).join(' · ');
+    const meta = [itemsSaid(x).join(', '), `${L.balance} ${money(before)} → ${money(after)}`].filter(Boolean).join(' · ')
+      + (x.shorts && x.shorts.length ? ' · ' + x.shorts.map(sh => L.shortItem(shortName(sh), askedText(sh), availText(sh))).join(', ') : '');
     return `<li class="batch-row ${x.type}">
       ${c ? avatar(c) : `<span class="avatar new" aria-hidden="true">${esc(initial(name))}</span>`}
       <span class="info"><span class="name">${esc(name)}${c ? '' : ` <span class="badge">${esc(L.newCustomer)}</span>`}</span>
@@ -1307,7 +1390,7 @@ function showBatchConfirm() {
     if (++retry.n < 2) sayThenListen(L.sayYesNo, handler, L.sayYesNo);
   };
   const line = stageBig ? L.big(big)
-    : L.batchReadback(rows.map(r => L.batchLine({ type: r.x.type, name: r.name, amount: r.x.amount })), rows.length);
+    : b.list.map(shortSayText).join('') + L.batchReadback(rows.map(r => L.batchLine({ type: r.x.type, name: r.name, amount: r.x.amount })), rows.length);
   if (!anyBig) p.bigOk = true;
   sayThenListen(line, handler, L.sayYesNo);
 }
@@ -1572,6 +1655,8 @@ const actions = {
   's-voice': el => { el.setAttribute('aria-checked', el.getAttribute('aria-checked') !== 'true'); },
   's-consent': el => { el.setAttribute('aria-checked', el.getAttribute('aria-checked') !== 'true'); },
   'price-list': () => openPriceList(),
+  'qty-dec': el => changeQty(+el.dataset.i, -1),
+  'qty-inc': el => changeQty(+el.dataset.i, +1),
   'phone-yes': () => { cancelListening(); V.stopSpeaking(); savePhone(); },
   xray: el => {
     flow.xray = !flow.xray;
