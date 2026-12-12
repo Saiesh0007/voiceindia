@@ -1,2 +1,9 @@
 # Submission media (videos, deck) is uploaded separately, not versioned
 submission/
+
+# Secrets and local Neon state: never commit
+.env
+.env.*
+!.env.example
+.neon
+node_modules/
