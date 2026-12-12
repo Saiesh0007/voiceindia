@@ -4,7 +4,9 @@
 
 Theme: **Livelihoods and small business**
 
-**▶ Live:** https://saiesh0007.github.io/voiceindia/ (open in Chrome or Edge, allow the mic) · add `?reset` for fresh demo data
+**▶ Live:** https://saiesh0007.github.io/voiceindia/ (open in Chrome or Edge, allow the mic) · API: https://bolo-khata-api.onrender.com · demo shop **9000000001**, PIN **1234** (add `?reset` for fresh demo data)
+
+**Architecture:** [docs/architecture.svg](docs/architecture.svg) · **API:** [docs/API.md](docs/API.md)
 
 ---
 
@@ -49,7 +51,9 @@ Other things you can say:
 
 | Say | What happens |
 |---|---|
+| *(button on home)* **“मुनीम जी” बोलकर बिना हाथ लगाए चलाएँ** | Hands-free mode. The app listens all day and acts only when it hears **"मुनीम जी"**: *"मुनीम जी, सुनीता 200 उधार"* opens the read-back card, *"हाँ"* saves it, no tap at all. Say only *"मुनीम जी"* and it answers *"जी, बोलिए?"*. *"मुनीम जी बंद करो"* turns it off. Everything else said at the counter is ignored |
 | रमेश ने 500 जमा किए | Two customers are called Ramesh, so it asks **"कौन से रमेश?"** Answer "एक", "दो" or "दूधवाले" |
+| गणेश कुलकर्णी 100 उधार · Kavita Sharma 200 udhaar | Full names count. A surname that isn't the existing customer's makes a new customer (*Ganesh Kulkarni* is not *Ganesh Patil*). When the existing customer has no surname (*Kavita*), it asks which one and offers *"नया ग्राहक Kavita Sharma"*. The new customer keeps the whole name |
 | विकास का उधार लिख दो | No amount was heard, so it asks only **"कितने रुपये?"** |
 | सुनीता दीदी का 240, नहीं नहीं, 250 उधार | Fixes itself mid-sentence: saves ₹250, shows ~~₹240~~ → ₹250 and says *"ठीक है, ₹240 नहीं, ₹250"* |
 | सुनीता नहीं, आशा ताई का 300 · रमेश सोनी का 500 उधार नहीं, जमा | The same works for the person, for credit vs payment, and for items (*"आटा नहीं, चावल"*) |
@@ -59,6 +63,7 @@ Other things you can say:
 | *(during read-back)* नहीं, 350 | Corrects the amount and reads it back again |
 | *(any reminder)* | WhatsApp gets an account statement (हिसाब पर्ची): shop, statement number, date, customer and shop phone, every entry since the account was last clear with items as quantity × rate = amount, totals and the balance due, in the customer's language, plus the UPI link. It's a statement of account, not a GST tax invoice |
 | *(button)* हिसाब पर्ची PDF भेजें | The same statement as an A4 PDF, made on the phone and shared straight to WhatsApp through the share sheet (saved to the phone where sharing files isn't supported) |
+| *(Settings → दुकान की प्रोफ़ाइल)* | The shop's logo, a photo of the shop front, the address and its pin on the map ("मैं दुकान पर हूँ" takes the phone's location). The logo appears in the app header, the browser tab and the statement PDF; customers see the logo, photo, address, map and a directions button in their app. Photos are shrunk on the phone first |
 | *(every 7 days)* | The home screen offers to remind everyone who owes and hasn't been reminded in a week; one tap opens the list, each message one tap to send. "Remind me tomorrow" snoozes it a day |
 | सुनीता को रिमाइंडर भेजो · सुनीता का नंबर 98765 43210 | A reminder for one person, ready to send with one tap (browsers only open WhatsApp after a tap). A number said digit by digit, in figures or words, in Hindi, Marathi or English, is read back and saved, and reminders then go straight to that person |
 | मराठी में बोलो · काउंटर मोड चालू करो | Switches language, or counter mode on and off, by voice |
@@ -100,31 +105,37 @@ Other things you can say:
 
 ## How it works
 
+![Bolo Khata architecture](docs/architecture.svg)
+
 ```
-mic ──► Web Speech API (hi-IN / mr-IN / en-IN, top 4 guesses)
+mic ──► Web Speech API (hi-IN / mr-IN / en-IN, top 4 guesses)   ◄── "मुनीम जी" wake word (hands-free)
          │
          ▼
    translit.js   Devanagari → Latin, then a phonetic key (script- and spelling-proof)
          │
          ▼
-   parser.js     numbers · intent · customer (fuzzy + phonetic) · items · confidence
+   parser.js     numbers · intent · customer (phonetic, full names) · items · corrections · confidence
          │
          ▼
    app.js        missing piece? ask for just that one · read back · listen for "हाँ"
          │
          ▼
-   store.js      ledger on the phone (localStorage) ──► WhatsApp + UPI reminder links
+   store.js      ledger on the phone (localStorage, works offline)
+         │                    ├──► WhatsApp statement (text or PDF) + UPI link
+         ▼                    └──► customer's own "हाँ" kept as a voice clip
+   api.js ──► Node server (Render) ──► PostgreSQL (Neon): backup, logins, customer app, admin
 ```
 
-Everything runs in the browser. There is **no backend and no AI API**, so it costs nothing to run, works with the ledger offline, and the shop's credit data never leaves the phone unless the shopkeeper sends a reminder.
+The voice understanding runs **on the phone**, with **no AI API**: no per-entry cost, and it keeps working offline. The server only stores and syncs: backup, logins for shopkeepers, customers and the admin, and the shop profile.
 
 ## What it depends on
 
 - **Browser speech recognition** (Chrome, Edge, Safari) and **speech synthesis** for replies. Hindi and English voices are widely available. Marathi replies fall back to a Hindi voice where there's no Marathi voice.
-- **WhatsApp** (via `wa.me` links) and any **UPI** app (via `upi://pay` links) for reminders and collection.
-- Nothing else: no keys, no server, no database.
+- **WhatsApp** (via `wa.me` links and the phone's share sheet) and any **UPI** app (via `upi://pay` links) for reminders and collection. No WhatsApp Business account.
+- **The server** (Node 22 on Render) and **PostgreSQL** (Neon) for backup and accounts. The app keeps working without them; changes are sent when the connection is back.
+- **OpenStreetMap** for the shop's map (no key).
 
-## Accounts and the server (branch `backend`)
+## Accounts and the server
 
 Three kinds of account, all with their own login:
 
@@ -148,10 +159,10 @@ cd server && npm install
 cp .env.example .env          # set ADMIN_USERNAME and a long ADMIN_PASSWORD
 npm run migrate               # creates the tables and the admin account
 SEED_DEMO=true npm start      # http://localhost:8787 (app + API); demo shop 9000000001, customer 9000000002, PIN 1234
-npm test                      # 11 API tests against the database
+npm test                      # 12 API tests against the database
 ```
 
-**API reference, with request and response examples:** [docs/API.md](docs/API.md). Every route is in [server/src/routes.js](server/src/routes.js): `/api/auth/*` (register, login, logout, change PIN), `/api/shop/*` (ledger sync, customers, invites, entries, items and prices, stock, cash sales, reminders, UPI matching, unmatched payments, summary, trends), `/api/me/*` (the customer's shops) and `/api/admin/*` (stats, shops, logins, users).
+**API reference, with request and response examples:** [docs/API.md](docs/API.md). Every route is in [server/src/routes.js](server/src/routes.js): `/api/auth/*` (register, login, logout, change PIN), `/api/shop/*` (ledger sync, shop profile, customers, invites, entries, items and prices, stock, cash sales, reminders, UPI matching, unmatched payments, summary, trends), `/api/me/*` (the customer's shops) and `/api/admin/*` (stats, shops, logins, users).
 
 ## Tests
 
@@ -159,32 +170,39 @@ npm test                      # 11 API tests against the database
 node --test tests/parser.test.mjs tests/offscript.test.mjs
 ```
 
-There are 44 tests, including **177 off-script sentences** (plain English, messy Hinglish, fillers, wrong word order, unknown names, small talk) in [tests/offscript.test.mjs](tests/offscript.test.mjs). The other 41 cover Hindi, Marathi, Hinglish and English sentences: number words, two customers with the same name, quantities vs amounts, payment vs credit, self-corrections, several entries in one sentence, "who owes the most", items, quantities and prices, UPI soundbox matching, stock and sales trends, yes/no replies and the demo data. CI also builds the Docker image and checks that it serves the app.
+There are 47 tests, including **177 off-script sentences** (plain English, messy Hinglish, fillers, wrong word order, unknown names, small talk) in [tests/offscript.test.mjs](tests/offscript.test.mjs). The other 46 cover Hindi, Marathi, Hinglish and English sentences: number words, two customers with the same name, full names and surnames, the "मुनीम जी" wake word, quantities vs amounts, payment vs credit, self-corrections, several entries in one sentence, "who owes the most", items, quantities and prices, UPI soundbox matching, stock and sales trends, yes/no replies and the demo data. The server has 12 API tests against a real database (`cd server && npm test`). CI also builds the Docker image and checks that it serves the app.
 
 ## Project layout
 
 ```
-app/                 the whole app (static files)
-  index.html  styles.css  sw.js  manifest.webmanifest
-  js/app.js          screens and the voice flow
-  js/parser.js       understanding a sentence
+app/                 the whole app (static files, no build step)
+  index.html  admin.html  styles.css  sw.js  manifest.webmanifest
+  js/app.js          screens, the voice flow, hands-free mode, profile, customer app
+  js/parser.js       understanding a sentence (intents, numbers, names, items, wake word)
   js/translit.js     Devanagari ↔ Latin and phonetic keys
   js/i18n.js         Hindi, Marathi and English text and spoken replies
   js/store.js        the on-device ledger
+  js/api.js          talking to the server: login, backup
   js/voice.js        speech recognition, speech synthesis, chime
+  js/pricing.js  insights.js  match.js   bills, stock and trends, UPI matching (shared with the server)
+  js/recorder.js     the customer's recorded "हाँ"
+  js/statement-pdf.js  images.js   the statement PDF; shrinking photos on the phone
+  js/admin.js        the admin dashboard
   js/data.js         demo shop and item names
+server/              Node 22 API (node:http, pg): routes, auth, ledger, migrations, tests
 tests/               parser tests (node:test, no dependencies)
-docs/round1/         Round 1 idea, prompt and impact write-ups
-Dockerfile, docker-compose.yml, nginx.conf
+docs/                API.md, architecture.svg, the finale deck, Round 1 write-ups
+render.yaml, Dockerfile, docker-compose.yml, nginx.conf
 ```
 
 ## Limits and what's next
 
 - **Languages:** Hindi, Marathi and English/Hinglish today. Tamil and Bengali are next: they need their own number words and keyword lists, and the script-to-key layer is already built to take them.
 - **Speech recognition** relies on the browser's engine. An on-device Indic model (for example, AI4Bharat IndicConformer) would make voice work offline in villages with weak signal.
-- **Data** lives on one phone. A backup to the shopkeeper's own Google Drive, or a sync for a second family member, is the next step.
-- **Phone numbers** are optional in this prototype, so WhatsApp opens its contact picker.
+- **Hands-free mode** works while the app is open on screen. Listening in the background, and a wake word detected fully on the phone, need the native app (the Flutter app is in progress).
+- **Two phones on one shop** at the same time: the last backup wins. A per-entry merge is the next step for family shops.
+- **Fully automatic WhatsApp reminders** need the WhatsApp Business API; today the app prepares each message and the shopkeeper sends it with one tap.
 
 ---
 
-Team Spectrum · Round 2 build
+Team Spectrum · Scaler × Wispr finale build

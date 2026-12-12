@@ -71,6 +71,13 @@
   .paid .n { font: 800 27px/1.1 'Baloo 2'; color: var(--pen); margin-top: 18px; }
   .paid .t { font-size: 21px; line-height: 1.34; color: var(--muted); margin-top: 6px; }
   .paper { width: 100%; max-width: 720px; display: block; border-radius: 10px; border: 2px solid var(--line); box-shadow: 0 26px 60px rgba(18,32,77,.16); }
+  .free { display: grid; grid-template-columns: 270px 270px 1fr; gap: 44px; margin-top: 34px; align-items: start; }
+  .free .n { font: 800 27px/1.1 'Baloo 2'; color: var(--pen); margin-top: 18px; }
+  .free .t { font-size: 21px; line-height: 1.34; color: var(--muted); margin-top: 6px; }
+  .rule { padding: 16px 0; border-top: 2px solid var(--line); }
+  .rule:first-child { border-top: 0; padding-top: 0; }
+  .rule b { display: block; font: 700 29px/1.2 'Baloo 2'; color: var(--ink); }
+  .rule span { display: block; font-size: 22px; line-height: 1.36; color: var(--muted); margin-top: 4px; }
   .note { font-size: 19px; color: var(--muted); position: absolute; left: 130px; right: 130px; bottom: 36px; }
   .night .note { color: var(--night-text); }
 </style>
@@ -199,6 +206,38 @@
   </div>
 </section>
 
+<!-- 7c. Hands-free -->
+<section class="slide">
+  <div class="kicker">Technical depth and relevance · hands-free, new for the finale</div>
+  <h2>“मुनीम जी” — no tap, hands still on the scale</h2>
+  <div class="free">
+    <div><img class="phone" src="img/munim-on.png" style="width:270px" alt=""><div class="n">Listening, on request</div>
+      <div class="t">One tap turns it on. The screen stays awake; the bar shows it’s listening.</div></div>
+    <div><img class="phone" src="img/munim-confirm.png" style="width:270px" alt=""><div class="n">One breath</div>
+      <div class="t">“मुनीम जी, सुनीता 200 उधार” → read back → customer says “हाँ” → saved.</div></div>
+    <div>
+      <div class="rule"><b>Only the wake word wakes it</b><span>Counter talk without “मुनीम जी” is ignored, so a chat is never an entry. Latin spellings too: “Munim ji”.</span></div>
+      <div class="rule"><b>The name alone</b><span>A chime and “जी, बोलिए?”, then it listens for the task.</span></div>
+      <div class="rule"><b>Off and on by voice</b><span>“मुनीम जी बंद करो”, “मुनीम जी चालू करो”.</span></div>
+      <div class="rule"><b>Full names, the way people say them</b><span>“Kavita Sharma” with a Kavita already on the list: it asks “which Kavita?” and offers a new customer. A different surname is a different person; “आशा ताईंच्या” is still Asha tai.</span></div>
+    </div>
+  </div>
+</section>
+
+<!-- 7d. Shop profile -->
+<section class="slide">
+  <div class="kicker">Impact and real-world value · the shop gets a face</div>
+  <h2>Logo, shop-front photo, address and map</h2>
+  <div class="paid">
+    <div><img class="phone" src="img/profile.png" style="width:280px" alt=""><div class="n">Set once, by the shopkeeper</div>
+      <div class="t">Photos are shrunk on the phone before upload. “I’m at the shop” takes the location.</div></div>
+    <div><img class="phone" src="img/portal-map.png" style="width:280px" alt=""><div class="n">The customer finds the shop</div>
+      <div class="t">Their app shows the shop front, the address, a map and a directions button.</div></div>
+    <div><img class="paper" src="img/statement-logo.png" alt=""><div class="n">On every हिसाब पर्ची</div>
+      <div class="t" style="max-width:720px">The logo and address head the statement PDF, and the logo becomes the app’s icon in the browser tab. A reminder that looks like it came from the shop gets paid.</div></div>
+  </div>
+</section>
+
 <!-- 7b. Accounts -->
 <section class="slide">
   <div class="kicker">Technical depth and relevance · accounts, live now</div>
@@ -231,10 +270,17 @@
   </div>
   <div class="grid g4" style="margin-top:44px">
     <div class="card"><div class="stat">177</div><p style="margin-top:8px">off-script sentences in CI: plain English, messy Hinglish, fillers, unknown names, small talk</p></div>
-    <div class="card"><div class="stat">55</div><p style="margin-top:8px">automated tests (44 on the app, 11 on the API against the real database), plus browser tests with a simulated mic</p></div>
+    <div class="card"><div class="stat">59</div><p style="margin-top:8px">automated tests (47 on the app, 12 on the API against the real database), plus browser tests with a simulated mic</p></div>
     <div class="card"><div class="stat">3</div><p style="margin-top:8px">languages in one parser, across two scripts, with Indian number words (ढाई सौ, सवा, दीडशे)</p></div>
     <div class="card"><div class="stat">Offline</div><p style="margin-top:8px">first: works with no signal, backs up later. PostgreSQL (Neon) and the API (Render) sit side by side in Singapore</p></div>
   </div>
+</section>
+
+<!-- 8b. Architecture -->
+<section class="slide">
+  <div class="kicker">Technical depth and relevance · architecture</div>
+  <h2>The phone thinks. The server keeps a copy.</h2>
+  <img src="../architecture.svg" alt="Bolo Khata architecture" style="display:block;margin:30px auto 0;max-width:100%;max-height:740px;border-radius:20px;border:2px solid var(--line);background:#fff">
 </section>
 
 <!-- 9. Hard problems -->
@@ -309,7 +355,7 @@
       <h1 style="font-size:104px">Say it. Hear it back.<br>Get paid.</h1>
       <p class="lead" style="margin-top:32px">Hold the mic and say:</p>
       <p class="say" style="margin-top:6px">“सुनीता दीदी को 4 पैकेट पारले जी और 2 मैगी”</p>
-      <p class="lead" style="margin-top:14px">Then tap <b style="color:#fff">कैसे समझा?</b> to see how it understood you.</p>
+      <p class="lead" style="margin-top:14px">Then tap <b style="color:#fff">कैसे समझा?</b> to see how it understood you. Or turn on hands-free and start with <b style="color:#fff">“मुनीम जी”</b>.</p>
       <p class="lead" style="font-size:28px;margin-top:36px;color:#fff"><b>Live:</b> saiesh0007.github.io/voiceindia<br><b>Code:</b> github.com/Saiesh0007/voiceindia<br><b>Demo login:</b> shop 9000000001 · customer 9000000002 · PIN 1234</p>
     </div>
     <img class="phone" src="img/xray.png" style="width:420px" alt="">

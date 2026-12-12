@@ -14,7 +14,7 @@ The REST API behind Bolo Khata, for building another client such as a Flutter ap
 4. [Customer](#customer) · `/me`
 5. [Admin](#admin) · `/admin`
 6. [The ledger format used by sync](#the-ledger-format-used-by-sync)
-7. [Features built in the app, from this data](#features-built-in-the-app-from-this-data)
+7. [Features built in the app, from this data](#features-built-in-the-app-from-this-data): the account statement and its PDF, the weekly reminder prompt, hands-free "मुनीम जी", full names
 8. [Notes for a Flutter app](#notes-for-a-flutter-app)
 
 ---
@@ -148,6 +148,25 @@ All under `/shop`. Each route needs a **shopkeeper** token and only ever touches
 | `PATCH /shop` | any of `{ "name", "latin", "upi", "lang", "voiceReplies", "consent" }` | the updated shop |
 
 `upi` is the shop's UPI ID, used in reminder payment links. `consent` turns recording the customer's spoken "हाँ" on or off.
+
+### Shop profile (logo, shop-front photo, address, map)
+
+| Method & path | Body | Returns |
+|---|---|---|
+| `GET /shop/profile` | (none) | `{ "address", "lat", "lng", "logo", "photo", "updatedAt" }`; unset fields are `""` or `null` |
+| `PUT /shop/profile` | any of `{ "logo", "photo", "address", "lat", "lng" }` | the whole profile, as above |
+
+- `logo` and `photo` are **data URLs** of a JPEG, PNG or WebP image (`data:image/jpeg;base64,…`). Shrink them on the phone first; the web app makes a 256 × 256 px logo (about 20 KB) and a photo at most 1280 px wide (about 150 KB). The server refuses a logo over 120 KB and a photo over 700 KB of data URL (`413 image_too_large`), and anything that isn't an image (`400 bad_image`).
+- Send only the fields that change; the rest stay. `null` removes a field. `"lat": null, "lng": null` removes the location; otherwise both must be valid numbers (`400 bad_location`).
+- `address` is free text, at most 300 characters.
+- In Flutter: `image_picker` for the photo, the `image` package to crop and shrink it, `geolocator` for "I'm at the shop", and `flutter_map` (OpenStreetMap, no key) or a link to `https://www.google.com/maps/dir/?api=1&destination=<lat>,<lng>` for directions.
+
+```http
+PUT /api/shop/profile
+Authorization: Bearer <token>
+
+{ "address": "Shop 4, MG Road, Electronic City, Bengaluru", "lat": 12.845213, "lng": 77.660198 }
+```
 
 ### Whole-ledger sync
 
@@ -310,12 +329,13 @@ All under `/me`, with a **customer** token. These routes show every shop whose c
 
 | Method & path | Returns |
 |---|---|
-| `GET /me/shops` | `{ "shops": [ { "id", "name", "latin", "upi", "balance", "paid", "lastAt" } ], "totalDue" }` |
-| `GET /me/shops/:shopId` | `{ "shop": { "id", "name", "latin", "upi" }, "balance", "entries": [ { "id", "type", "amount", "items", "lines", "at" } ] }`, latest 200 first. `404` if the customer isn't on that shop's list |
+| `GET /me/shops` | `{ "shops": [ { "id", "name", "latin", "upi", "logo", "address", "balance", "paid", "lastAt" } ], "totalDue" }` |
+| `GET /me/shops/:shopId` | `{ "shop": { "id", "name", "latin", "upi", "logo", "photo", "address", "lat", "lng" }, "balance", "entries": [ { "id", "type", "amount", "items", "lines", "at" } ] }`, latest 200 first. `404` if the customer isn't on that shop's list |
 
 - `balance` is positive when the customer owes the shop.
 - `paid` is the total of the customer's payments at that shop.
 - To offer UPI payment, build `upi://pay?pa=<upi>&pn=<shop name>&am=<balance>&cu=INR` when `upi` is set.
+- `logo` (in the list) and `photo`, `address`, `lat`, `lng` (on the shop's page) come from the shop profile. The list leaves out the photo to stay light. Show the map and a directions button when `lat`/`lng` are set, and the address on its own otherwise.
 
 ---
 
@@ -469,6 +489,33 @@ Every 7 days the home screen offers to remind everyone who owes and hasn't been 
 - **"कल याद दिलाना"** (remind me tomorrow): set `weeklyAt` to now minus 6 days, so the prompt comes back in one day.
 
 Fully automatic sending (no tap) would need the WhatsApp Business Platform. It isn't used.
+
+### Hands-free: "मुनीम जी"
+
+A button on the home screen turns on hands-free mode. The app then listens continuously (Chrome's speech recognition restarted in a loop, the screen kept awake with the Wake Lock API) and acts only on sentences that contain the wake word:
+
+1. **Find the wake word** in each recognised sentence: `मुनीम` or `मुनिम`, or the Latin spellings `munim`/`muneem`, optionally followed by `जी`/`ji`/`g`. The rest of the sentence after it is the task. The web app's version is `wakeSplit()` in [app/js/parser.js](../app/js/parser.js).
+2. **On/off by voice:** if the whole sentence is only the name plus on/off words ("मुनीम जी बंद करो", "munim ji chalu karo"), turn the mode off or on.
+3. **Name and task in one breath** ("मुनीम जी, सुनीता 200 उधार"): handle the rest exactly like a mic press: read back, wait for "हाँ", save.
+4. **Name alone:** chime, say "जी, बोलिए?" and listen once for the task.
+5. **Anything without the name is ignored**, so ordinary talk at the counter never becomes an entry. Nothing is saved without "हाँ".
+
+Counter mode (listening for the UPI soundbox) shares the same listening loop; both can be on.
+
+In Flutter, `speech_to_text` with `listenMode: ListenMode.dictation` and a restart on `onStatus == 'done'` gives the same loop while the app is open. Background listening needs a foreground service on Android and an on-device wake-word model.
+
+### Full names and surnames
+
+When a sentence names a customer, the words right after the first name decide who it is:
+
+| Said | Existing customers | Result |
+|---|---|---|
+| "Ganesh **Kulkarni** 100 udhaar" | Ganesh **Patil** | a **new** customer "Ganesh Kulkarni" (a different surname is a different person) |
+| "Kavita **Sharma** 200 udhaar" | Kavita (no surname) | ask "कौन सी कविता?": the existing Kavita, or **new customer "Kavita Sharma"** |
+| "Ganesh Patil 100 udhaar" | Ganesh Patil | Ganesh Patil |
+| "आशा ताईंच्या नावावर 300" | Asha tai | Asha tai (honorifics with Marathi or Hindi case endings are not surnames) |
+
+The new customer always keeps the whole name that was said. If only a first name was said and it's taken, the app asks for the full name.
 
 ### Other client-side pieces
 

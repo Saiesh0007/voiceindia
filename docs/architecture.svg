@@ -1,0 +1,190 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1680 1000" width="1680" height="1000">
+<defs>
+<marker id="a-2340A8" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#2340A8"/></marker>
+<marker id="s-2340A8" viewBox="0 0 10 10" refX="1" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#2340A8"/></marker>
+<marker id="a-05704A" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#05704A"/></marker>
+<marker id="s-05704A" viewBox="0 0 10 10" refX="1" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#05704A"/></marker>
+<marker id="a-B42318" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#B42318"/></marker>
+<marker id="s-B42318" viewBox="0 0 10 10" refX="1" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#B42318"/></marker>
+<marker id="a-5E5B53" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#5E5B53"/></marker>
+<marker id="s-5E5B53" viewBox="0 0 10 10" refX="1" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#5E5B53"/></marker>
+<marker id="a-9A6700" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#9A6700"/></marker>
+<marker id="s-9A6700" viewBox="0 0 10 10" refX="1" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#9A6700"/></marker>
+<marker id="a-12204D" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#12204D"/></marker>
+<marker id="s-12204D" viewBox="0 0 10 10" refX="1" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#12204D"/></marker>
+</defs>
+<rect width="1680" height="1000" fill="#F7F5F0"/>
+<text x="40" y="58" font-family="'Baloo 2', Mukta, 'Noto Sans Devanagari', 'Nirmala UI', 'Segoe UI', Arial, sans-serif" font-size="34" font-weight="800" fill="#12204D" text-anchor="start">Bolo Khata · how it works</text>
+<text x="40" y="88" font-family="Mukta, 'Noto Sans Devanagari', 'Nirmala UI', 'Segoe UI', Arial, sans-serif" font-size="17" font-weight="400" fill="#5E5B53" text-anchor="start">The voice understanding runs on the phone, with no AI API: no cost per entry, and it works offline. The server only stores and syncs.</text>
+<text x="40" y="140" font-family="Mukta, 'Noto Sans Devanagari', 'Nirmala UI', 'Segoe UI', Arial, sans-serif" font-size="13" font-weight="700" fill="#2340A8" text-anchor="start">WHO USES IT</text>
+<rect x="40" y="170" width="210" height="112" rx="16" fill="#FFFFFF" stroke="#E2DDD0" stroke-width="1.5"/>
+<circle cx="74" cy="206" r="18" fill="#2340A8"/>
+<circle cx="74" cy="200" r="6" fill="#fff"/><path d="M63,216 q11,-12 22,0" stroke="#fff" stroke-width="3" fill="none"/>
+<text x="102" y="204" font-family="Mukta, 'Noto Sans Devanagari', 'Nirmala UI', 'Segoe UI', Arial, sans-serif" font-size="18" font-weight="700" fill="#1A1A17" text-anchor="start">Shopkeeper</text>
+<text x="102" y="223" font-family="Mukta, 'Noto Sans Devanagari', 'Nirmala UI', 'Segoe UI', Arial, sans-serif" font-size="13.5" font-weight="400" fill="#5E5B53" text-anchor="start">speaks the entry</text>
+<text x="56" y="262" font-family="Mukta, 'Noto Sans Devanagari', 'Nirmala UI', 'Segoe UI', Arial, sans-serif" font-size="13" font-weight="600" fill="#2340A8" text-anchor="start">Phone + PIN, once a day</text>
+<rect x="40" y="430" width="210" height="112" rx="16" fill="#FFFFFF" stroke="#E2DDD0" stroke-width="1.5"/>
+<circle cx="74" cy="466" r="18" fill="#05704A"/>
+<circle cx="74" cy="460" r="6" fill="#fff"/><path d="M63,476 q11,-12 22,0" stroke="#fff" stroke-width="3" fill="none"/>
+<text x="102" y="464" font-family="Mukta, 'Noto Sans Devanagari', 'Nirmala UI', 'Segoe UI', Arial, sans-serif" font-size="18" font-weight="700" fill="#1A1A17" text-anchor="start">Customer</text>
+<text x="102" y="483" font-family="Mukta, 'Noto Sans Devanagari', 'Nirmala UI', 'Segoe UI', Arial, sans-serif" font-size="13.5" font-weight="400" fill="#5E5B53" text-anchor="start">sees every shop they owe</text>
+<text x="56" y="522" font-family="Mukta, 'Noto Sans Devanagari', 'Nirmala UI', 'Segoe UI', Arial, sans-serif" font-size="13" font-weight="600" fill="#05704A" text-anchor="start">Phone + PIN, code from the shop</text>
+<rect x="40" y="600" width="210" height="112" rx="16" fill="#FFFFFF" stroke="#E2DDD0" stroke-width="1.5"/>
+<circle cx="74" cy="636" r="18" fill="#12204D"/>
+<circle cx="74" cy="630" r="6" fill="#fff"/><path d="M63,646 q11,-12 22,0" stroke="#fff" stroke-width="3" fill="none"/>
+<text x="102" y="634" font-family="Mukta, 'Noto Sans Devanagari', 'Nirmala UI', 'Segoe UI', Arial, sans-serif" font-size="18" font-weight="700" fill="#1A1A17" text-anchor="start">Admin</text>
+<text x="102" y="653" font-family="Mukta, 'Noto Sans Devanagari', 'Nirmala UI', 'Segoe UI', Arial, sans-serif" font-size="13.5" font-weight="400" fill="#5E5B53" text-anchor="start">one, the founder</text>
+<text x="56" y="692" font-family="Mukta, 'Noto Sans Devanagari', 'Nirmala UI', 'Segoe UI', Arial, sans-serif" font-size="13" font-weight="600" fill="#12204D" text-anchor="start">Username + password</text>
+<rect x="300" y="120" width="720" height="610" rx="26" fill="#FFFFFF" stroke="#2340A8" stroke-width="2"/>
+<rect x="300" y="120" width="720" height="58" rx="26" fill="#E9EDFB"/><rect x="300" y="152" width="720" height="26" fill="#E9EDFB"/>
+<text x="324" y="157" font-family="'Baloo 2', Mukta, 'Noto Sans Devanagari', 'Nirmala UI', 'Segoe UI', Arial, sans-serif" font-size="19" font-weight="800" fill="#2340A8" text-anchor="start">On the phone · the web app (installable, works offline)</text>
+<text x="996" y="157" font-family="Mukta, 'Noto Sans Devanagari', 'Nirmala UI', 'Segoe UI', Arial, sans-serif" font-size="14" font-weight="600" fill="#5E5B53" text-anchor="end">GitHub Pages</text>
+<rect x="324" y="198" width="330" height="66" rx="14" fill="#FFFFFF" stroke="#E2DDD0" stroke-width="1.5"/>
+<circle cx="348" cy="231.0" r="13" fill="#2340A8"/>
+<text x="348" y="236.0" font-family="Mukta, 'Noto Sans Devanagari', 'Nirmala UI', 'Segoe UI', Arial, sans-serif" font-size="14" font-weight="700" fill="#fff" text-anchor="middle">1</text>
+<text x="372" y="227.0" font-family="Mukta, 'Noto Sans Devanagari', 'Nirmala UI', 'Segoe UI', Arial, sans-serif" font-size="17" font-weight="700" fill="#1A1A17" text-anchor="start">Mic: press, or say “मुनीम जी”</text>
+<text x="372" y="248.0" font-family="Mukta, 'Noto Sans Devanagari', 'Nirmala UI', 'Segoe UI', Arial, sans-serif" font-size="13.5" font-weight="400" fill="#5E5B53" text-anchor="start">hands-free wake word · voice.js</text>
+<path d="M489.0,264 L489.0,282" stroke="#2340A8" stroke-width="2" fill="none" marker-end="url(#a-2340A8)"/>
+<rect x="324" y="284" width="330" height="66" rx="14" fill="#FFFFFF" stroke="#E2DDD0" stroke-width="1.5"/>
+<circle cx="348" cy="317.0" r="13" fill="#2340A8"/>
+<text x="348" y="322.0" font-family="Mukta, 'Noto Sans Devanagari', 'Nirmala UI', 'Segoe UI', Arial, sans-serif" font-size="14" font-weight="700" fill="#fff" text-anchor="middle">2</text>
+<text x="372" y="313.0" font-family="Mukta, 'Noto Sans Devanagari', 'Nirmala UI', 'Segoe UI', Arial, sans-serif" font-size="17" font-weight="700" fill="#1A1A17" text-anchor="start">Web Speech API</text>
+<text x="372" y="334.0" font-family="Mukta, 'Noto Sans Devanagari', 'Nirmala UI', 'Segoe UI', Arial, sans-serif" font-size="13.5" font-weight="400" fill="#5E5B53" text-anchor="start">hi-IN · mr-IN · en-IN · top 4 guesses</text>
+<path d="M489.0,350 L489.0,368" stroke="#2340A8" stroke-width="2" fill="none" marker-end="url(#a-2340A8)"/>
+<rect x="324" y="370" width="330" height="66" rx="14" fill="#FFFFFF" stroke="#E2DDD0" stroke-width="1.5"/>
+<circle cx="348" cy="403.0" r="13" fill="#2340A8"/>
+<text x="348" y="408.0" font-family="Mukta, 'Noto Sans Devanagari', 'Nirmala UI', 'Segoe UI', Arial, sans-serif" font-size="14" font-weight="700" fill="#fff" text-anchor="middle">3</text>
+<text x="372" y="399.0" font-family="Mukta, 'Noto Sans Devanagari', 'Nirmala UI', 'Segoe UI', Arial, sans-serif" font-size="17" font-weight="700" fill="#1A1A17" text-anchor="start">translit.js</text>
+<text x="372" y="420.0" font-family="Mukta, 'Noto Sans Devanagari', 'Nirmala UI', 'Segoe UI', Arial, sans-serif" font-size="13.5" font-weight="400" fill="#5E5B53" text-anchor="start">any script or spelling → one sound key</text>
+<path d="M489.0,436 L489.0,454" stroke="#2340A8" stroke-width="2" fill="none" marker-end="url(#a-2340A8)"/>
+<rect x="324" y="456" width="330" height="66" rx="14" fill="#FFFFFF" stroke="#E2DDD0" stroke-width="1.5"/>
+<circle cx="348" cy="489.0" r="13" fill="#2340A8"/>
+<text x="348" y="494.0" font-family="Mukta, 'Noto Sans Devanagari', 'Nirmala UI', 'Segoe UI', Arial, sans-serif" font-size="14" font-weight="700" fill="#fff" text-anchor="middle">4</text>
+<text x="372" y="485.0" font-family="Mukta, 'Noto Sans Devanagari', 'Nirmala UI', 'Segoe UI', Arial, sans-serif" font-size="17" font-weight="700" fill="#1A1A17" text-anchor="start">parser.js</text>
+<text x="372" y="506.0" font-family="Mukta, 'Noto Sans Devanagari', 'Nirmala UI', 'Segoe UI', Arial, sans-serif" font-size="13.5" font-weight="400" fill="#5E5B53" text-anchor="start">intent · amount · full name · items · fixes</text>
+<path d="M489.0,522 L489.0,540" stroke="#2340A8" stroke-width="2" fill="none" marker-end="url(#a-2340A8)"/>
+<rect x="324" y="542" width="330" height="66" rx="14" fill="#FFFFFF" stroke="#E2DDD0" stroke-width="1.5"/>
+<circle cx="348" cy="575.0" r="13" fill="#2340A8"/>
+<text x="348" y="580.0" font-family="Mukta, 'Noto Sans Devanagari', 'Nirmala UI', 'Segoe UI', Arial, sans-serif" font-size="14" font-weight="700" fill="#fff" text-anchor="middle">5</text>
+<text x="372" y="571.0" font-family="Mukta, 'Noto Sans Devanagari', 'Nirmala UI', 'Segoe UI', Arial, sans-serif" font-size="17" font-weight="700" fill="#1A1A17" text-anchor="start">app.js</text>
+<text x="372" y="592.0" font-family="Mukta, 'Noto Sans Devanagari', 'Nirmala UI', 'Segoe UI', Arial, sans-serif" font-size="13.5" font-weight="400" fill="#5E5B53" text-anchor="start">asks only what’s missing · reads back · “हाँ”</text>
+<path d="M489.0,608 L489.0,626" stroke="#2340A8" stroke-width="2" fill="none" marker-end="url(#a-2340A8)"/>
+<rect x="324" y="628" width="330" height="66" rx="14" fill="#E9EDFB" stroke="#2340A8" stroke-width="1.5"/>
+<circle cx="348" cy="661.0" r="13" fill="#2340A8"/>
+<text x="348" y="666.0" font-family="Mukta, 'Noto Sans Devanagari', 'Nirmala UI', 'Segoe UI', Arial, sans-serif" font-size="14" font-weight="700" fill="#fff" text-anchor="middle">6</text>
+<text x="372" y="657.0" font-family="Mukta, 'Noto Sans Devanagari', 'Nirmala UI', 'Segoe UI', Arial, sans-serif" font-size="17" font-weight="700" fill="#1A1A17" text-anchor="start">store.js · the ledger</text>
+<text x="372" y="678.0" font-family="Mukta, 'Noto Sans Devanagari', 'Nirmala UI', 'Segoe UI', Arial, sans-serif" font-size="13.5" font-weight="400" fill="#5E5B53" text-anchor="start">on the phone (localStorage), offline-first</text>
+<rect x="684" y="198" width="312" height="60" rx="14" fill="#FFFFFF" stroke="#E2DDD0" stroke-width="1.5"/>
+<rect x="684" y="210" width="4" height="36" rx="2" fill="#2340A8"/>
+<text x="702" y="224.0" font-family="Mukta, 'Noto Sans Devanagari', 'Nirmala UI', 'Segoe UI', Arial, sans-serif" font-size="16" font-weight="700" fill="#1A1A17" text-anchor="start">Spoken replies</text>
+<text x="702" y="245.0" font-family="Mukta, 'Noto Sans Devanagari', 'Nirmala UI', 'Segoe UI', Arial, sans-serif" font-size="13.5" font-weight="400" fill="#5E5B53" text-anchor="start">reads every entry back · voice.js</text>
+<rect x="684" y="272" width="312" height="60" rx="14" fill="#FFFFFF" stroke="#E2DDD0" stroke-width="1.5"/>
+<rect x="684" y="284" width="4" height="36" rx="2" fill="#05704A"/>
+<text x="702" y="298.0" font-family="Mukta, 'Noto Sans Devanagari', 'Nirmala UI', 'Segoe UI', Arial, sans-serif" font-size="16" font-weight="700" fill="#1A1A17" text-anchor="start">The customer’s “हाँ”</text>
+<text x="702" y="319.0" font-family="Mukta, 'Noto Sans Devanagari', 'Nirmala UI', 'Segoe UI', Arial, sans-serif" font-size="13.5" font-weight="400" fill="#5E5B53" text-anchor="start">kept as a voice clip · recorder.js</text>
+<rect x="684" y="346" width="312" height="60" rx="14" fill="#FFFFFF" stroke="#E2DDD0" stroke-width="1.5"/>
+<rect x="684" y="358" width="4" height="36" rx="2" fill="#9A6700"/>
+<text x="702" y="372.0" font-family="Mukta, 'Noto Sans Devanagari', 'Nirmala UI', 'Segoe UI', Arial, sans-serif" font-size="16" font-weight="700" fill="#1A1A17" text-anchor="start">Bills · stock · trends · UPI match</text>
+<text x="702" y="393.0" font-family="Mukta, 'Noto Sans Devanagari', 'Nirmala UI', 'Segoe UI', Arial, sans-serif" font-size="13.5" font-weight="400" fill="#5E5B53" text-anchor="start">pricing · insights · match (shared)</text>
+<rect x="684" y="420" width="312" height="60" rx="14" fill="#FFFFFF" stroke="#E2DDD0" stroke-width="1.5"/>
+<rect x="684" y="432" width="4" height="36" rx="2" fill="#B42318"/>
+<text x="702" y="446.0" font-family="Mukta, 'Noto Sans Devanagari', 'Nirmala UI', 'Segoe UI', Arial, sans-serif" font-size="16" font-weight="700" fill="#1A1A17" text-anchor="start">हिसाब पर्ची: statement</text>
+<text x="702" y="467.0" font-family="Mukta, 'Noto Sans Devanagari', 'Nirmala UI', 'Segoe UI', Arial, sans-serif" font-size="13.5" font-weight="400" fill="#5E5B53" text-anchor="start">WhatsApp text, or an A4 PDF</text>
+<rect x="684" y="494" width="312" height="60" rx="14" fill="#FFFFFF" stroke="#E2DDD0" stroke-width="1.5"/>
+<rect x="684" y="506" width="4" height="36" rx="2" fill="#2340A8"/>
+<text x="702" y="520.0" font-family="Mukta, 'Noto Sans Devanagari', 'Nirmala UI', 'Segoe UI', Arial, sans-serif" font-size="16" font-weight="700" fill="#1A1A17" text-anchor="start">Shop profile</text>
+<text x="702" y="541.0" font-family="Mukta, 'Noto Sans Devanagari', 'Nirmala UI', 'Segoe UI', Arial, sans-serif" font-size="13.5" font-weight="400" fill="#5E5B53" text-anchor="start">logo · shop photo · address · map</text>
+<rect x="684" y="568" width="312" height="60" rx="14" fill="#FFFFFF" stroke="#E2DDD0" stroke-width="1.5"/>
+<rect x="684" y="580" width="4" height="36" rx="2" fill="#12204D"/>
+<text x="702" y="594.0" font-family="Mukta, 'Noto Sans Devanagari', 'Nirmala UI', 'Segoe UI', Arial, sans-serif" font-size="16" font-weight="700" fill="#1A1A17" text-anchor="start">Backup · api.js</text>
+<text x="702" y="615.0" font-family="Mukta, 'Noto Sans Devanagari', 'Nirmala UI', 'Segoe UI', Arial, sans-serif" font-size="13.5" font-weight="400" fill="#5E5B53" text-anchor="start">after every change; retried offline</text>
+<text x="684" y="664" font-family="Mukta, 'Noto Sans Devanagari', 'Nirmala UI', 'Segoe UI', Arial, sans-serif" font-size="13.5" font-weight="600" fill="#5E5B53" text-anchor="start">Same app, three logins: shop · customer · admin</text>
+<path d="M654,575.0 H664" stroke="#E2DDD0" stroke-width="2" fill="none"/>
+<path d="M664,220 V598" stroke="#E2DDD0" stroke-width="2" fill="none"/>
+<path d="M664,228.0 L681,228.0" stroke="#5E5B53" stroke-width="1.5" fill="none" marker-end="url(#a-5E5B53)"/>
+<path d="M664,302.0 L681,302.0" stroke="#5E5B53" stroke-width="1.5" fill="none" marker-end="url(#a-5E5B53)"/>
+<path d="M664,376.0 L681,376.0" stroke="#5E5B53" stroke-width="1.5" fill="none" marker-end="url(#a-5E5B53)"/>
+<path d="M664,450.0 L681,450.0" stroke="#5E5B53" stroke-width="1.5" fill="none" marker-end="url(#a-5E5B53)"/>
+<path d="M664,524.0 L681,524.0" stroke="#5E5B53" stroke-width="1.5" fill="none" marker-end="url(#a-5E5B53)"/>
+<path d="M664,598.0 L681,598.0" stroke="#5E5B53" stroke-width="1.5" fill="none" marker-end="url(#a-5E5B53)"/>
+<path d="M250,226 L321,231.0" stroke="#2340A8" stroke-width="2" fill="none" marker-end="url(#a-2340A8)"/>
+<text x="270" y="200" font-family="Mukta, 'Noto Sans Devanagari', 'Nirmala UI', 'Segoe UI', Arial, sans-serif" font-size="13" font-weight="600" fill="#2340A8" text-anchor="middle">speaks</text>
+<path d="M250,486 L297,486" stroke="#05704A" stroke-width="2" fill="none" marker-end="url(#a-05704A)"/>
+<path d="M250,656 L297,656" stroke="#12204D" stroke-width="2" fill="none" marker-end="url(#a-12204D)"/>
+<rect x="1090" y="120" width="290" height="610" rx="26" fill="#12204D"/>
+<text x="1112" y="160" font-family="'Baloo 2', Mukta, 'Noto Sans Devanagari', 'Nirmala UI', 'Segoe UI', Arial, sans-serif" font-size="19" font-weight="800" fill="#FFFFFF" text-anchor="start">Server · Render</text>
+<text x="1112" y="182" font-family="Mukta, 'Noto Sans Devanagari', 'Nirmala UI', 'Segoe UI', Arial, sans-serif" font-size="13.5" font-weight="400" fill="#C9D3F5" text-anchor="start">Node 22 · node:http · one service</text>
+<rect x="1108" y="210" width="254" height="58" rx="12" fill="rgba(255,255,255,0.07)" stroke="rgba(255,255,255,0.16)"/>
+<text x="1124" y="234" font-family="Consolas, 'Courier New', monospace" font-size="16" font-weight="700" fill="#FFFFFF" text-anchor="start">/api/auth</text>
+<text x="1124" y="254" font-family="Mukta, 'Noto Sans Devanagari', 'Nirmala UI', 'Segoe UI', Arial, sans-serif" font-size="13.5" font-weight="400" fill="#C9D3F5" text-anchor="start">register · login · PIN · sessions</text>
+<rect x="1108" y="280" width="254" height="82" rx="12" fill="rgba(255,255,255,0.07)" stroke="rgba(255,255,255,0.16)"/>
+<text x="1124" y="304" font-family="Consolas, 'Courier New', monospace" font-size="16" font-weight="700" fill="#FFFFFF" text-anchor="start">/api/shop</text>
+<text x="1124" y="324" font-family="Mukta, 'Noto Sans Devanagari', 'Nirmala UI', 'Segoe UI', Arial, sans-serif" font-size="13.5" font-weight="400" fill="#C9D3F5" text-anchor="start">sync · profile · customers · entries</text>
+<text x="1124" y="344" font-family="Mukta, 'Noto Sans Devanagari', 'Nirmala UI', 'Segoe UI', Arial, sans-serif" font-size="13.5" font-weight="400" fill="#C9D3F5" text-anchor="start">stock · sales · reminders · UPI</text>
+<rect x="1108" y="374" width="254" height="58" rx="12" fill="rgba(255,255,255,0.07)" stroke="rgba(255,255,255,0.16)"/>
+<text x="1124" y="398" font-family="Consolas, 'Courier New', monospace" font-size="16" font-weight="700" fill="#FFFFFF" text-anchor="start">/api/me</text>
+<text x="1124" y="418" font-family="Mukta, 'Noto Sans Devanagari', 'Nirmala UI', 'Segoe UI', Arial, sans-serif" font-size="13.5" font-weight="400" fill="#C9D3F5" text-anchor="start">the customer’s shops</text>
+<rect x="1108" y="444" width="254" height="58" rx="12" fill="rgba(255,255,255,0.07)" stroke="rgba(255,255,255,0.16)"/>
+<text x="1124" y="468" font-family="Consolas, 'Courier New', monospace" font-size="16" font-weight="700" fill="#FFFFFF" text-anchor="start">/api/admin</text>
+<text x="1124" y="488" font-family="Mukta, 'Noto Sans Devanagari', 'Nirmala UI', 'Segoe UI', Arial, sans-serif" font-size="13.5" font-weight="400" fill="#C9D3F5" text-anchor="start">stats · shops · logins · users</text>
+<text x="1112" y="536" font-family="Mukta, 'Noto Sans Devanagari', 'Nirmala UI', 'Segoe UI', Arial, sans-serif" font-size="12.5" font-weight="700" fill="#9DB2FF" text-anchor="start">SECURITY</text>
+<text x="1112" y="560" font-family="Mukta, 'Noto Sans Devanagari', 'Nirmala UI', 'Segoe UI', Arial, sans-serif" font-size="13.5" font-weight="400" fill="#E3E8FA" text-anchor="start">• PINs and passwords: scrypt hashes</text>
+<text x="1112" y="582" font-family="Mukta, 'Noto Sans Devanagari', 'Nirmala UI', 'Segoe UI', Arial, sans-serif" font-size="13.5" font-weight="400" fill="#E3E8FA" text-anchor="start">• Tokens: random, stored hashed</text>
+<text x="1112" y="604" font-family="Mukta, 'Noto Sans Devanagari', 'Nirmala UI', 'Segoe UI', Arial, sans-serif" font-size="13.5" font-weight="400" fill="#E3E8FA" text-anchor="start">• Shop login ends at midnight (IST)</text>
+<text x="1112" y="626" font-family="Mukta, 'Noto Sans Devanagari', 'Nirmala UI', 'Segoe UI', Arial, sans-serif" font-size="13.5" font-weight="400" fill="#E3E8FA" text-anchor="start">• 5 wrong PINs → 15 min lock</text>
+<text x="1112" y="648" font-family="Mukta, 'Noto Sans Devanagari', 'Nirmala UI', 'Segoe UI', Arial, sans-serif" font-size="13.5" font-weight="400" fill="#E3E8FA" text-anchor="start">• Failed logins limited per IP</text>
+<text x="1112" y="670" font-family="Mukta, 'Noto Sans Devanagari', 'Nirmala UI', 'Segoe UI', Arial, sans-serif" font-size="13.5" font-weight="400" fill="#E3E8FA" text-anchor="start">• Customer numbers masked for admin</text>
+<path d="M1023,651.0 L1087,651.0" stroke="#2340A8" stroke-width="2" fill="none" marker-end="url(#a-2340A8)" marker-start="url(#s-2340A8)"/>
+<text x="1055.0" y="623.0" font-family="Mukta, 'Noto Sans Devanagari', 'Nirmala UI', 'Segoe UI', Arial, sans-serif" font-size="13" font-weight="700" fill="#2340A8" text-anchor="middle">HTTPS</text>
+<text x="1055.0" y="639.0" font-family="Mukta, 'Noto Sans Devanagari', 'Nirmala UI', 'Segoe UI', Arial, sans-serif" font-size="13" font-weight="700" fill="#2340A8" text-anchor="middle">JSON</text>
+<text x="1055.0" y="673.0" font-family="Mukta, 'Noto Sans Devanagari', 'Nirmala UI', 'Segoe UI', Arial, sans-serif" font-size="12.5" font-weight="400" fill="#5E5B53" text-anchor="middle">token</text>
+<path d="M1430,272 v300 a105.0,22 0 0 0 210,0 v-300" fill="#FFFFFF" stroke="#05704A" stroke-width="2"/>
+<ellipse cx="1535.0" cy="272" rx="105.0" ry="22" fill="#E3F3EA" stroke="#05704A" stroke-width="2"/>
+<text x="1535.0" y="328" font-family="'Baloo 2', Mukta, 'Noto Sans Devanagari', 'Nirmala UI', 'Segoe UI', Arial, sans-serif" font-size="19" font-weight="800" fill="#05704A" text-anchor="middle">PostgreSQL</text>
+<text x="1535.0" y="349" font-family="Mukta, 'Noto Sans Devanagari', 'Nirmala UI', 'Segoe UI', Arial, sans-serif" font-size="14" font-weight="600" fill="#5E5B53" text-anchor="middle">on Neon</text>
+<text x="1535.0" y="390" font-family="Mukta, 'Noto Sans Devanagari', 'Nirmala UI', 'Segoe UI', Arial, sans-serif" font-size="13.5" font-weight="400" fill="#1A1A17" text-anchor="middle">users · sessions · shops</text>
+<text x="1535.0" y="414" font-family="Mukta, 'Noto Sans Devanagari', 'Nirmala UI', 'Segoe UI', Arial, sans-serif" font-size="13.5" font-weight="400" fill="#1A1A17" text-anchor="middle">customers · entries</text>
+<text x="1535.0" y="438" font-family="Mukta, 'Noto Sans Devanagari', 'Nirmala UI', 'Segoe UI', Arial, sans-serif" font-size="13.5" font-weight="400" fill="#1A1A17" text-anchor="middle">items · prices · stock</text>
+<text x="1535.0" y="462" font-family="Mukta, 'Noto Sans Devanagari', 'Nirmala UI', 'Segoe UI', Arial, sans-serif" font-size="13.5" font-weight="400" fill="#1A1A17" text-anchor="middle">sales · reminders</text>
+<text x="1535.0" y="486" font-family="Mukta, 'Noto Sans Devanagari', 'Nirmala UI', 'Segoe UI', Arial, sans-serif" font-size="13.5" font-weight="400" fill="#1A1A17" text-anchor="middle">invites · unmatched UPI</text>
+<text x="1535.0" y="530" font-family="Mukta, 'Noto Sans Devanagari', 'Nirmala UI', 'Segoe UI', Arial, sans-serif" font-size="13" font-weight="700" fill="#05704A" text-anchor="middle">bk_export / bk_import:</text>
+<text x="1535.0" y="549" font-family="Mukta, 'Noto Sans Devanagari', 'Nirmala UI', 'Segoe UI', Arial, sans-serif" font-size="13" font-weight="400" fill="#5E5B53" text-anchor="middle">a whole ledger in one trip</text>
+<text x="1535.0" y="568" font-family="Mukta, 'Noto Sans Devanagari', 'Nirmala UI', 'Segoe UI', Arial, sans-serif" font-size="13" font-weight="400" fill="#5E5B53" text-anchor="middle">money is numeric</text>
+<path d="M1383,420 L1427,420" stroke="#05704A" stroke-width="2" fill="none" marker-end="url(#a-05704A)" marker-start="url(#s-05704A)"/>
+<text x="1405.0" y="390" font-family="Mukta, 'Noto Sans Devanagari', 'Nirmala UI', 'Segoe UI', Arial, sans-serif" font-size="13" font-weight="700" fill="#05704A" text-anchor="middle">SQL</text>
+<text x="1405.0" y="406" font-family="Mukta, 'Noto Sans Devanagari', 'Nirmala UI', 'Segoe UI', Arial, sans-serif" font-size="13" font-weight="700" fill="#05704A" text-anchor="middle">TLS</text>
+<rect x="1430" y="610" width="210" height="96" rx="16" fill="#FFFFFF" stroke="#9A6700" stroke-width="1.5" stroke-dasharray="6 5"/>
+<text x="1448" y="642" font-family="Mukta, 'Noto Sans Devanagari', 'Nirmala UI', 'Segoe UI', Arial, sans-serif" font-size="17" font-weight="700" fill="#9A6700" text-anchor="start">Flutter app</text>
+<text x="1448" y="663" font-family="Mukta, 'Noto Sans Devanagari', 'Nirmala UI', 'Segoe UI', Arial, sans-serif" font-size="13.5" font-weight="400" fill="#5E5B53" text-anchor="start">in progress · same API</text>
+<text x="1448" y="683" font-family="Consolas, 'Courier New', monospace" font-size="13" font-weight="600" fill="#5E5B53" text-anchor="start">docs/API.md</text>
+<path d="M1427,658 L1383,658" stroke="#9A6700" stroke-width="2" fill="none" stroke-dasharray="6 6" marker-end="url(#a-9A6700)"/>
+<text x="40" y="788" font-family="Mukta, 'Noto Sans Devanagari', 'Nirmala UI', 'Segoe UI', Arial, sans-serif" font-size="13" font-weight="700" fill="#2340A8" text-anchor="start">CONNECTS TO · no keys, nothing to buy</text>
+<rect x="40" y="800" width="300" height="76" rx="14" fill="#FFFFFF" stroke="#E2DDD0" stroke-width="1.5"/>
+<rect x="40" y="812" width="4" height="52" rx="2" fill="#05704A"/>
+<text x="58" y="834.0" font-family="Mukta, 'Noto Sans Devanagari', 'Nirmala UI', 'Segoe UI', Arial, sans-serif" font-size="17" font-weight="700" fill="#1A1A17" text-anchor="start">WhatsApp</text>
+<text x="58" y="855.0" font-family="Mukta, 'Noto Sans Devanagari', 'Nirmala UI', 'Segoe UI', Arial, sans-serif" font-size="13.5" font-weight="400" fill="#5E5B53" text-anchor="start">reminders, statements (text or PDF), orders</text>
+<rect x="360" y="800" width="300" height="76" rx="14" fill="#FFFFFF" stroke="#E2DDD0" stroke-width="1.5"/>
+<rect x="360" y="812" width="4" height="52" rx="2" fill="#2340A8"/>
+<text x="378" y="834.0" font-family="Mukta, 'Noto Sans Devanagari', 'Nirmala UI', 'Segoe UI', Arial, sans-serif" font-size="17" font-weight="700" fill="#1A1A17" text-anchor="start">Any UPI app</text>
+<text x="378" y="855.0" font-family="Mukta, 'Noto Sans Devanagari', 'Nirmala UI', 'Segoe UI', Arial, sans-serif" font-size="13.5" font-weight="400" fill="#5E5B53" text-anchor="start">upi://pay link with the amount filled in</text>
+<rect x="680" y="800" width="300" height="76" rx="14" fill="#FFFFFF" stroke="#E2DDD0" stroke-width="1.5"/>
+<rect x="680" y="812" width="4" height="52" rx="2" fill="#9A6700"/>
+<text x="698" y="834.0" font-family="Mukta, 'Noto Sans Devanagari', 'Nirmala UI', 'Segoe UI', Arial, sans-serif" font-size="17" font-weight="700" fill="#1A1A17" text-anchor="start">UPI soundbox</text>
+<text x="698" y="855.0" font-family="Mukta, 'Noto Sans Devanagari', 'Nirmala UI', 'Segoe UI', Arial, sans-serif" font-size="13.5" font-weight="400" fill="#5E5B53" text-anchor="start">“Paytm पर ₹900 प्राप्त हुए” is heard and matched</text>
+<rect x="1000" y="800" width="300" height="76" rx="14" fill="#FFFFFF" stroke="#E2DDD0" stroke-width="1.5"/>
+<rect x="1000" y="812" width="4" height="52" rx="2" fill="#5E5B53"/>
+<text x="1018" y="834.0" font-family="Mukta, 'Noto Sans Devanagari', 'Nirmala UI', 'Segoe UI', Arial, sans-serif" font-size="17" font-weight="700" fill="#1A1A17" text-anchor="start">OpenStreetMap</text>
+<text x="1018" y="855.0" font-family="Mukta, 'Noto Sans Devanagari', 'Nirmala UI', 'Segoe UI', Arial, sans-serif" font-size="13.5" font-weight="400" fill="#5E5B53" text-anchor="start">the shop on the map, directions</text>
+<rect x="1320" y="800" width="300" height="76" rx="14" fill="#FFFFFF" stroke="#E2DDD0" stroke-width="1.5"/>
+<rect x="1320" y="812" width="4" height="52" rx="2" fill="#12204D"/>
+<text x="1338" y="834.0" font-family="Mukta, 'Noto Sans Devanagari', 'Nirmala UI', 'Segoe UI', Arial, sans-serif" font-size="17" font-weight="700" fill="#1A1A17" text-anchor="start">The browser</text>
+<text x="1338" y="855.0" font-family="Mukta, 'Noto Sans Devanagari', 'Nirmala UI', 'Segoe UI', Arial, sans-serif" font-size="13.5" font-weight="400" fill="#5E5B53" text-anchor="start">speech to text and replies, built in</text>
+<path d="M834,730 V756 M310,756 H1270" stroke="#5E5B53" stroke-width="1.8" fill="none"/>
+<path d="M310,756 L310,797" stroke="#05704A" stroke-width="1.8" fill="none" marker-end="url(#a-05704A)"/>
+<path d="M630,756 L630,797" stroke="#2340A8" stroke-width="1.8" fill="none" marker-end="url(#a-2340A8)"/>
+<path d="M1270,756 L1270,797" stroke="#5E5B53" stroke-width="1.8" fill="none" marker-end="url(#a-5E5B53)"/>
+<path d="M980,797 L980,733" stroke="#9A6700" stroke-width="1.8" fill="none" stroke-dasharray="6 6" marker-end="url(#a-9A6700)"/>
+<text x="988" y="770" font-family="Mukta, 'Noto Sans Devanagari', 'Nirmala UI', 'Segoe UI', Arial, sans-serif" font-size="12.5" font-weight="600" fill="#9A6700" text-anchor="start">heard</text>
+<text x="40" y="954" font-family="Mukta, 'Noto Sans Devanagari', 'Nirmala UI', 'Segoe UI', Arial, sans-serif" font-size="14" font-weight="400" fill="#5E5B53" text-anchor="start">Solid arrows: data flow · dashed: heard by the mic, or not built yet · numbered steps: one spoken entry, from the mic to the ledger.</text>
+<text x="40" y="978" font-family="Mukta, 'Noto Sans Devanagari', 'Nirmala UI', 'Segoe UI', Arial, sans-serif" font-size="14" font-weight="600" fill="#2340A8" text-anchor="start">Team Spectrum · Scaler × Wispr finale · github.com/Saiesh0007/voiceindia</text>
+</svg>
