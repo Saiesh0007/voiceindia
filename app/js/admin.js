@@ -1,6 +1,6 @@
 // The admin dashboard: totals across all shops, daily logins, and account
 // management. It shows totals, never which customer owes what.
-const BASE = window.BOLO_API || localStorage.getItem('bolokhata.api') || '/api';
+const BASE = localStorage.getItem('bolokhata.api') || window.BOLO_API || '/api';
 const KEY = 'bolokhata.admin';
 const $ = s => document.querySelector(s);
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));

@@ -109,14 +109,15 @@ function render() {
   if (!sess.shop || S.get().shopId !== sess.shop.id) {
     app.className = 'app no-dock';
     app.innerHTML = `<div class="portal"><p class="sub" style="padding:40px 16px">${esc(L.loading)}</p></div>`;
-    if (!ui.loading) loadShop(sess).then(render, () => { API.setSession(null); ui.login.error = L.err.offline; render(); });
+    if (!ui.loading) loadShop(sess).then(render, () => { API.setSession(null); ui.login.error = L.err.offline; ui.login.offline = true; render(); });
     return;
   }
   if (ui.view === 'customer' && !S.customer(ui.cid)) ui.view = 'home';
   const html = ui.view === 'customer' ? viewCustomer() : ui.view === 'reminders' ? viewReminders() : viewHome();
   const dock = ui.view === 'reminders' ? '' : viewDock();
   app.className = 'app' + (ui.view === 'reminders' ? ' no-dock' : '');
-  app.innerHTML = (expiredOffline ? `<div class="offline-banner" role="status">${esc(L.offlineGrace)}</div>` : '') + html + dock;
+  app.innerHTML = (expiredOffline ? `<div class="offline-banner" role="status">${esc(L.offlineGrace)}</div>` : '') +
+    (sess.user.local ? `<div class="offline-banner" role="status">${esc(L.offlineDemoNote)}</div>` : '') + html + dock;
   if (ui.flash) {
     [].concat(ui.flash).forEach((f, i) => {
       const el = app.querySelector(`[data-flash="${f}"]`);
@@ -160,7 +161,7 @@ function viewHome() {
       <span class="amt num ${bal === 0 ? 'zero' : bal < 0 ? 'adv' : ''}">${bal === 0 ? '—' : money(bal)}</span></button></li>`;
   };
   return `<header class="top">
-      <div class="brand"><span class="logo">${icon('mic', 24, 2.2)}</span><div><h1>${esc(lang() === 'en' ? s.shop.latin || s.shop.name : s.shop.name)}</h1><p>${esc(L.appName)} · <span id="sync-chip" class="sync-chip ${sync.status}">${esc(L.sync[sync.status])}</span></p></div></div>
+      <div class="brand"><span class="logo">${icon('mic', 24, 2.2)}</span><div><h1>${esc(lang() === 'en' ? s.shop.latin || s.shop.name : s.shop.name)}</h1><p>${esc(L.appName)} · <span id="sync-chip" class="sync-chip ${sync.status}">${esc((API.session() || { user: {} }).user.local ? L.syncLocal : L.sync[sync.status])}</span></p></div></div>
       <div class="top-actions">
         <button class="icon-btn ${counter.on ? 'on' : ''}" data-act="counter" aria-pressed="${counter.on}" aria-label="${esc(L.counter)}">${icon('speaker', 22)}</button>
         <button class="icon-btn" data-act="reminders" aria-label="${esc(L.remindersTitle)}">${icon('bell')}${anyToRemind ? '<span class="dot"></span>' : ''}</button>
@@ -905,7 +906,7 @@ function setSyncStatus(st) {
 }
 // Every change on the phone is backed up a moment later; offline, it waits and retries.
 S.onChange(() => {
-  if (role() !== 'shopkeeper') return;
+  if (role() !== 'shopkeeper' || API.session().user.local) return;
   localStorage.setItem(DIRTY, String(Date.now()) + Math.random()); // a new mark for every change
   setSyncStatus('pending');
   clearTimeout(sync.timer);
@@ -913,7 +914,7 @@ S.onChange(() => {
 });
 async function pushNow() {
   const sess = API.session();
-  if (role() !== 'shopkeeper' || API.expired(sess) || !localStorage.getItem(DIRTY)) return;
+  if (role() !== 'shopkeeper' || API.expired(sess) || !localStorage.getItem(DIRTY) || sess.user.local) return;
   if (!sess.shop || S.get().shopId !== sess.shop.id) return; // never upload one shop's ledger into another's account
   if (sync.busy) { sync.again = true; return; }
   sync.busy = true;
@@ -984,6 +985,7 @@ function viewLogin() {
     <form data-form="login" class="login-form" novalidate>
       ${fields}
       ${lg.error ? `<p class="login-err" role="alert">${esc(lg.error)}</p>` : ''}
+      ${lg.offline ? `<button class="btn secondary full" type="button" data-act="login-offline">${esc(L.offlineDemo)}</button>` : ''}
       <button class="btn primary full" type="submit" ${lg.busy ? 'disabled' : ''}>${esc(lg.busy ? L.loading : submit)}</button>
     </form>
     <button class="link-btn" data-act="login-mode" data-mode="${altMode}">${esc(altText)}</button>
@@ -1011,6 +1013,7 @@ async function submitLogin(form) {
     if (role() === 'shopkeeper' && S.get().shopId !== (API.session().shop || {}).id) API.setSession(null); // logged in but couldn't load the shop
     lg.busy = false;
     lg.error = L.err[e.code] || L.err.generic;
+    lg.offline = e.code === 'offline' || e.status >= 500; // the server is unreachable: the app can still run as a demo
     render();
   }
 }
@@ -1890,6 +1893,14 @@ const actions = {
   'price-list': () => openPriceList(),
   'login-tab': el => { ui.login = { tab: el.dataset.tab, mode: 'login', error: '', busy: false }; render(); },
   'login-mode': el => { ui.login.mode = el.dataset.mode; ui.login.error = ''; render(); },
+  // The server is unreachable (no internet, or not deployed yet): run the app as it was, offline, with the demo shop.
+  'login-offline': () => {
+    API.setSession({ token: null, expiresAt: new Date(Date.now() + 30 * 86400000).toISOString(), user: { role: 'shopkeeper', name: 'Demo', local: true },
+      shop: { id: 'local-demo', name: 'शर्मा किराना', latin: 'Sharma Kirana', lang: lang(), demo: true, local: true } });
+    S.resetDemo(); S.replaceState({ ...S.get() }, 'local-demo');
+    syncCatalog(); ui.login = { tab: 'shop', mode: 'login', error: '', busy: false }; ui.view = 'home';
+    render(); say(L.tagline);
+  },
   'login-lang': el => { S.setPref('lang', el.dataset.lang); L = t(el.dataset.lang); render(); },
   logout: () => doLogout(),
   invite: el => inviteCustomer(el.dataset.id),

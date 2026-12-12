@@ -561,7 +561,7 @@ export async function seedDemo({ shopPhone = '9000000001', customerPhone = '9000
     const owner = await mk('shopkeeper', shopPhone, 'शर्मा जी');
     let shop = (await c.query('select * from shops where owner_id = $1', [owner.id])).rows[0];
     if (!shop) shop = (await c.query("insert into shops (owner_id, name, latin, lang, is_demo) values ($1, 'शर्मा किराना', 'Sharma Kirana', 'hi', true) returning *", [owner.id])).rows[0];
-    const state = seedState();
+    const state = { ...seedState(), lang: 'hi' };
     state.customers = state.customers.map(cu => (cu.id === 'c2' ? { ...cu, phone: customerPhone } : cu));
     await importState(c, shop, state);
     const owner2 = await mk('shopkeeper', otherPhone, 'गुप्ता जी');

@@ -26,7 +26,7 @@ export function replaceState(next, shopId) {
   // Keep this phone's settings, but only the ones it actually has: a missing one falls back to the default.
   const keep = Object.fromEntries(Object.entries({ lang: get().lang, voiceReplies: get().voiceReplies, consent: get().consent }).filter(([, v]) => v !== undefined && v !== null));
   state = { ...seedState(), customers: [], entries: [], sales: [], stock: {}, items: [], prices: {}, reminded: {}, remindAmt: {}, unmatched: [], seq: 0,
-    ...keep, ...next, shopId };
+    ...next, ...keep, shopId }; // this phone's own settings (its language above all) win over the server copy
   for (const [k, v] of Object.entries({ remindAmt: {}, unmatched: [], items: [], prices: {}, reminded: {}, stock: {}, sales: [] })) if (!state[k]) state[k] = v;
   quiet = true; persist(); quiet = false;
 }

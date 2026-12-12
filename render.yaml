@@ -1,0 +1,27 @@
+# Render blueprint: the Bolo Khata server (API + the web app) in Singapore,
+# next to the Neon database. Render reads this when you create a Blueprint.
+services:
+  - type: web
+    name: bolo-khata-api
+    runtime: node
+    region: singapore
+    plan: free            # free sleeps after 15 idle minutes (first request then takes ~1 minute); "starter" never sleeps
+    buildCommand: cd server && npm ci --omit=dev
+    startCommand: cd server && npm run migrate && node src/index.js
+    healthCheckPath: /api/health
+    autoDeploy: true
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
+      - key: DATABASE_URL          # Neon: Connect -> production branch -> pooled connection string
+        sync: false
+      - key: ADMIN_USERNAME
+        value: admin
+      - key: ADMIN_PASSWORD        # a long random password, 10+ characters
+        sync: false
+      - key: SEED_DEMO             # demo shop 9000000001, customer 9000000002, PIN 1234; reset on every restart
+        value: "true"
+      - key: DEMO_PIN
+        value: "1234"
+      - key: CORS_ORIGINS
+        value: https://saiesh0007.github.io

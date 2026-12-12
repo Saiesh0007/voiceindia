@@ -65,6 +65,10 @@
 </head>
 <body>
   <div id="root" class="wrap"></div>
+  <script>
+    // On GitHub Pages the API lives on Render; served by the server itself, it's on the same address.
+    window.BOLO_API = /\.github\.io$/.test(location.hostname) ? 'https://bolo-khata-api.onrender.com/api' : '/api';
+  </script>
   <script type="module" src="js/admin.js"></script>
 </body>
 </html>

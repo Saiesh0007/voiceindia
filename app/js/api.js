@@ -3,7 +3,7 @@
 // logged in it is backed up to the server after every change.
 
 const SESSION = 'bolokhata.session';
-const BASE = (typeof window !== 'undefined' && window.BOLO_API) || localStorage.getItem('bolokhata.api') || '/api';
+const BASE = localStorage.getItem('bolokhata.api') || (typeof window !== 'undefined' && window.BOLO_API) || '/api'; // a saved override wins (testing)
 
 export function session() {
   try { return JSON.parse(localStorage.getItem(SESSION) || 'null'); } catch (e) { return null; }
@@ -42,6 +42,7 @@ export async function login(kind, payload) {
   return out;
 }
 export async function logout() {
-  try { await call('POST', '/auth/logout'); } catch (e) { /* offline: forget the session anyway */ }
+  const s = session();
+  if (s && s.token) { try { await call('POST', '/auth/logout'); } catch (e) { /* offline: forget the session anyway */ } }
   setSession(null);
 }

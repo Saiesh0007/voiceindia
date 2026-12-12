@@ -1,7 +1,7 @@
 // Offline support: network first (so updates show up), cache as fallback.
-const CACHE = 'bolokhata-v3';
+const CACHE = 'bolokhata-v4';
 const CORE = ['./', 'index.html', 'styles.css', 'manifest.webmanifest', 'icon.svg',
-  'js/app.js', 'js/parser.js', 'js/translit.js', 'js/i18n.js', 'js/store.js', 'js/voice.js', 'js/data.js', 'js/pricing.js', 'js/match.js', 'js/recorder.js', 'js/insights.js'];
+  'js/app.js', 'js/parser.js', 'js/translit.js', 'js/i18n.js', 'js/store.js', 'js/voice.js', 'js/data.js', 'js/pricing.js', 'js/match.js', 'js/recorder.js', 'js/insights.js', 'js/api.js'];
 
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(CORE)).then(() => self.skipWaiting()));
@@ -12,6 +12,9 @@ self.addEventListener('activate', e => {
 });
 self.addEventListener('fetch', e => {
   if (e.request.method !== 'GET') return;
+  // Only the app's own files: never cache the API (logged-in data) or other sites.
+  const url = new URL(e.request.url);
+  if (url.origin !== location.origin || url.pathname.includes('/api/')) return;
   e.respondWith(
     fetch(e.request).then(res => {
       if (res.ok || res.type === 'opaque') {
