@@ -148,7 +148,7 @@ SEED_DEMO=true npm start      # http://localhost:8787 (app + API); demo shop 900
 npm test                      # 11 API tests against the database
 ```
 
-Every route is in [server/src/routes.js](server/src/routes.js): `/api/auth/*` (register, login, logout, change PIN), `/api/shop/*` (ledger sync, customers, invites, entries, items and prices, stock, cash sales, reminders, UPI matching, unmatched payments, summary, trends), `/api/me/*` (the customer's shops) and `/api/admin/*` (stats, shops, logins, users).
+**API reference, with request and response examples:** [docs/API.md](docs/API.md). Every route is in [server/src/routes.js](server/src/routes.js): `/api/auth/*` (register, login, logout, change PIN), `/api/shop/*` (ledger sync, customers, invites, entries, items and prices, stock, cash sales, reminders, UPI matching, unmatched payments, summary, trends), `/api/me/*` (the customer's shops) and `/api/admin/*` (stats, shops, logins, users).
 
 ## Tests
 
