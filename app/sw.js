@@ -1,7 +1,7 @@
 // Offline support: network first (so updates show up), cache as fallback.
-const CACHE = 'bolokhata-v4';
+const CACHE = 'bolokhata-v5';
 const CORE = ['./', 'index.html', 'styles.css', 'manifest.webmanifest', 'icon.svg',
-  'js/app.js', 'js/parser.js', 'js/translit.js', 'js/i18n.js', 'js/store.js', 'js/voice.js', 'js/data.js', 'js/pricing.js', 'js/match.js', 'js/recorder.js', 'js/insights.js', 'js/api.js'];
+  'js/app.js', 'js/parser.js', 'js/translit.js', 'js/i18n.js', 'js/store.js', 'js/voice.js', 'js/data.js', 'js/pricing.js', 'js/match.js', 'js/recorder.js', 'js/insights.js', 'js/api.js', 'js/statement-pdf.js'];
 
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(CORE)).then(() => self.skipWaiting()));

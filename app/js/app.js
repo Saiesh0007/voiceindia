@@ -54,6 +54,7 @@ const P = {
   up: '<path d="M7 17 17 7M9 7h8v8"/>',
   down: '<path d="M17 7 7 17M15 17H7V9"/>',
   send: '<path d="M4 12 20 4l-6 16-3-7z"/>',
+  file: '<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h4"/>',
   alert: '<path d="M12 4 2.5 20h19z"/><path d="M12 10v4M12 17h.01"/>',
   lock: '<rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>',
   stop: '<rect x="7" y="7" width="10" height="10" rx="2"/>',
@@ -225,7 +226,8 @@ function viewCustomer() {
       ${c.phone ? `<div class="note num">${esc(fmtPhone(c.phone))}</div>` : ''}
       <div class="big num ${bal === 0 ? 'zero' : bal < 0 ? 'adv' : ''}" data-flash="bal">${bal === 0 ? esc(L.noDue) : money(bal)}${bal < 0 ? ' ' + esc(L.advance) : ''}</div>
       ${bal > 0 ? `<div class="since">${esc(L.since(days || 0))}${r !== null ? ' · ' + esc(r === 0 ? L.remindedToday : L.remindedAgo(r)) : ''}</div>
-      <button class="btn whatsapp full" data-act="remind-one" data-id="${c.id}">${icon('send', 22)}${esc(L.remindSingle)}</button>` : ''}
+      <button class="btn whatsapp full" data-act="remind-one" data-id="${c.id}">${icon('send', 22)}${esc(L.remindSingle)}</button>
+      <button class="btn secondary full pdf-btn" data-act="share-pdf" data-id="${c.id}">${icon('file', 20)}${esc(L.pdfBtn)}</button>` : ''}
       <button class="btn secondary full invite-btn" data-act="invite" data-id="${c.id}">${icon('lock', 20)}${esc(L.inviteBtn)}</button>
     </section>
     <section class="section">
@@ -283,7 +285,8 @@ function upiLink(amount) {
  * entries left out are carried as the previous balance.
  */
 const STATEMENT_MAX = 10; // the latest entries; older ones become the previous balance, so the message stays readable
-function reminderText(c, bal) {
+// One statement, two outputs: the WhatsApp text below and the PDF (statement-pdf.js).
+function buildStatement(c, bal) {
   const s = S.get();
   const cl = c.lang && t(c.lang) ? c.lang : lang();
   const LL = t(cl);
@@ -308,28 +311,77 @@ function reminderText(c, bal) {
   const shopPhone = ((API.session() || {}).user || {}).phone;
   const now = new Date();
   const no = `BK-${String(c.id).toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 8)}-${String(now.getFullYear()).slice(2)}${String(now.getMonth() + 1).padStart(2, '0')}${String(now.getDate()).padStart(2, '0')}`;
+  const rows = shown.map(e => ({
+    at: e.at, type: e.type, via: e.via, amount: e.amount,
+    details: e.type === 'payment' ? [] : e.lines && e.lines.length ? e.lines.map(item_) : (e.items || []).length ? [e.items.map(itemName_).join(', ')] : []
+  }));
+  return {
+    lang: cl, LL, shop, name, no, now, rows, opening, credits, paid, bal, signed,
+    phone: c.phone ? fmtPhone(c.phone) : '', shopPhone: shopPhone ? fmtPhone(shopPhone) : '', upi: s.shop.upi || '',
+    dateText: `${shortDate(now.getTime(), cl)} ${now.getFullYear()}`,
+    labels: {
+      title: LL.billTitle, no: LL.billNo, date: LL.billDate, customer: LL.billCustomer, shopPhone: LL.billShopPhone,
+      opening: LL.billOpening, credit: LL.stmtCredit, paid: LL.stmtPaid, totalCredit: LL.billTotalCredit, totalPaid: LL.billTotalPaid,
+      due: LL.billDue, pay: LL.billPay, footer: LL.billFooter, colDate: LL.pdfColDate, colDetails: LL.pdfColDetails, note: LL.pdfNote
+    }
+  };
+}
+function reminderText(c, bal) {
+  const st = buildStatement(c, bal), LL = st.LL, signed = st.signed;
   const rule = '──────────────';
   const out = [
-    LL.billGreeting(name),
-    `*${shop}*`,
-    `${LL.billTitle} · ${LL.billNo} ${no}`,
-    `${LL.billDate}: ${shortDate(now.getTime(), cl)} ${now.getFullYear()}`,
-    `${LL.billCustomer}: ${name}${c.phone ? ` (${fmtPhone(c.phone)})` : ''}`,
-    shopPhone ? `${LL.billShopPhone}: ${fmtPhone(shopPhone)}` : '',
+    LL.billGreeting(st.name),
+    `*${st.shop}*`,
+    `${LL.billTitle} · ${LL.billNo} ${st.no}`,
+    `${LL.billDate}: ${st.dateText}`,
+    `${LL.billCustomer}: ${st.name}${st.phone ? ` (${st.phone})` : ''}`,
+    st.shopPhone ? `${LL.billShopPhone}: ${st.shopPhone}` : '',
     rule,
-    opening ? `${LL.billOpening}: ${signed(opening)}` : ''
+    st.opening ? `${LL.billOpening}: ${signed(st.opening)}` : ''
   ];
-  for (const e of shown) {
-    const when = shortDate(e.at, cl);
-    if (e.type === 'payment') { out.push(`${when} · ${LL.stmtPaid}${e.via === 'upi' ? ' (UPI)' : ''} · −${money(e.amount)}`); continue; }
-    out.push(`${when} · ${LL.stmtCredit} · ${money(e.amount)}`);
-    if (e.lines && e.lines.length) e.lines.forEach(l => out.push(`   ${item_(l)}`));
-    else if ((e.items || []).length) out.push(`   ${e.items.map(itemName_).join(', ')}`);
+  for (const r of st.rows) {
+    const when = shortDate(r.at, st.lang);
+    if (r.type === 'payment') { out.push(`${when} · ${LL.stmtPaid}${r.via === 'upi' ? ' (UPI)' : ''} · −${money(r.amount)}`); continue; }
+    out.push(`${when} · ${LL.stmtCredit} · ${money(r.amount)}`);
+    r.details.forEach(d => out.push(`   ${d}`));
   }
-  out.push(rule, `${LL.billTotalCredit}: ${money(credits)}`, `${LL.billTotalPaid}: ${money(paid)}`, `*${LL.billDue}: ${signed(bal)}*`);
-  if (s.shop.upi) out.push(`${LL.billPay}: ${s.shop.upi}`, upiLink(bal));
+  out.push(rule, `${LL.billTotalCredit}: ${money(st.credits)}`, `${LL.billTotalPaid}: ${money(st.paid)}`, `*${LL.billDue}: ${signed(st.bal)}*`);
+  if (st.upi) out.push(`${LL.billPay}: ${st.upi}`, upiLink(st.bal));
   out.push(LL.billFooter);
   return out.filter(Boolean).join('\n');
+}
+
+// The same statement as a PDF, shared straight to WhatsApp (or saved where sharing files isn't supported).
+let pdfBusy = false;
+async function sharePdf(c) {
+  if (pdfBusy) return;
+  pdfBusy = true;
+  const bal = S.balance(c.id);
+  const st = buildStatement(c, bal);
+  toast(L.pdfMaking);
+  try {
+    const { statementPdf } = await import('./statement-pdf.js');
+    const blob = await statementPdf(st);
+    const d = st.now;
+    const who = String(c.latin || c.name || 'customer').replace(/[^A-Za-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'customer';
+    const fname = `Bolo-Khata-${who}-${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, '0')}${String(d.getDate()).padStart(2, '0')}.pdf`;
+    const file = new File([blob], fname, { type: 'application/pdf' });
+    const text = st.LL.pdfShareText(st.name, st.shop, money(bal));
+    if (navigator.canShare && navigator.canShare({ files: [file] })) {
+      try { await navigator.share({ files: [file], title: fname, text }); }
+      catch (e) { if (e && e.name === 'AbortError') return; throw e; }
+    } else {
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url; a.download = fname; document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 60000);
+      toast(L.pdfSaved);
+    }
+    if (bal > 0) S.markReminded(c.id, bal);
+  } catch (e) {
+    console.error(e);
+    toast(L.pdfFailed, 'warn');
+  } finally { pdfBusy = false; }
 }
 
 // ---- every 7 days, a prompt to remind everyone who owes and hasn't been reminded in a week
@@ -909,7 +961,8 @@ function showRemindOne(c) {
     <p class="preview-label">${esc(nm(c))}${c.phone ? ' · ' + esc(fmtPhone(c.phone)) : ''}</p>
     <div class="preview">${esc(reminderText(c, bal))}</div>
     ${c.phone ? '' : `<p class="sub" style="margin-top:10px">${esc(L.noPhone(firstWord(c)))}</p>`}
-    <div class="actions one"><button class="btn whatsapp full" data-act="remind-one" data-id="${c.id}">${icon('send', 22)}${esc(L.remindSingle)}</button></div>`, 'remind');
+    <div class="actions one"><button class="btn whatsapp full" data-act="remind-one" data-id="${c.id}">${icon('send', 22)}${esc(L.remindSingle)}</button></div>
+    <div class="actions one"><button class="btn secondary full pdf-btn" data-act="share-pdf" data-id="${c.id}">${icon('file', 20)}${esc(L.pdfBtn)}</button></div>`, 'remind');
   say(L.remindOneSay(nm(c), bal));
 }
 function askPhone() {
@@ -1937,6 +1990,7 @@ const actions = {
     render();
   },
   'remind-one': el => { closeSheet(); openWhatsApp(S.customer(el.dataset.id)); render(); },
+  'share-pdf': el => { const c = S.customer(el.dataset.id); if (c) sharePdf(c).then(() => render()); },
   'm-type': el => { flow.manual.type = el.dataset.type; flow.manual.amount = $('#m-amt').value; openManual(flow.manual); },
   'm-pick': el => { flow.manual.cid = el.dataset.id; flow.manual.amount = $('#m-amt').value; openManual(flow.manual); },
   'm-go': () => manualGo(),

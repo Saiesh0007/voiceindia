@@ -440,7 +440,7 @@ svg { flex: none; }
 .offline-banner { margin: 10px 16px 0; padding: 10px 12px; border-radius: 12px; background: var(--note); color: var(--note-ink); font-weight: 600; font-size: 14px; }
 .account-box { margin-top: 14px; padding: 12px 14px; border-radius: 14px; background: var(--ground); display: grid; gap: 6px; }
 .account-box span:first-child { color: var(--muted); font-size: 13px; font-weight: 700; }
-.invite-btn { margin-top: 10px; }
+.invite-btn, .pdf-btn { margin-top: 10px; }
 .invite-code { font: 800 52px/1 var(--display); letter-spacing: .08em; text-align: center; margin: 18px 0 6px; color: var(--pen); }
 .portal .hero .who { color: var(--muted); font-weight: 600; }
 .portal .hero .btn { margin-top: 12px; }

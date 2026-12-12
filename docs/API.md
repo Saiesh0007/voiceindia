@@ -448,6 +448,17 @@ The words in Hindi, Marathi and English are the `bill…` and `stmt…` strings 
 
 This is a **statement of account**, not a GST tax invoice. Don't label it as an invoice.
 
+#### The same statement as a PDF
+
+Next to the WhatsApp button the app has **हिसाब पर्ची PDF भेजें** (send statement PDF), on the customer page and in the remind sheet. It builds the same statement (same entries, totals and language) as an A4 PDF on the phone, with no server call:
+
+- A dark header with the shop name, statement number and date; customer and shop phone; a table with Date, Details, Udhaar (red) and Jama (green) columns; a "previous balance" row when older entries are left out; item lines under each udhaar; the totals and the balance due in bold; the UPI ID; the note "statement of account, not a GST invoice"; page numbers when it runs past one page.
+- File name: `Bolo-Khata-<customer latin name>-<YYYYMMDD>.pdf`.
+- It opens the phone's share sheet with the PDF attached, so the shopkeeper picks WhatsApp and the customer. Where the browser can't share files, the PDF is saved instead and the shopkeeper attaches it in WhatsApp. Sending to a chosen contact through WhatsApp needs no Business API.
+- After sharing, call `POST /shop/reminders { "customerId" }` like the text reminder.
+
+In Flutter: draw the same layout with the `pdf` package (embed a Devanagari font such as Noto Sans Devanagari, or render the page to an image so the conjuncts shape correctly), then share it with `share_plus` (`Share.shareXFiles`). The web app's version is [app/js/statement-pdf.js](../app/js/statement-pdf.js); the strings are the `pdf…` keys in i18n.js.
+
 ### The weekly reminder prompt
 
 Every 7 days the home screen offers to remind everyone who owes and hasn't been reminded in a week:
