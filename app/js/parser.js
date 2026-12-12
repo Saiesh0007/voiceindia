@@ -383,15 +383,15 @@ export function matchCustomers(tokens, customers) {
       const m = findTok(nk);
       if (m) { used.add(m.i); dist += m.d; score++; }
     }
-    results.push({ customer: c, score, dist, used });
+    results.push({ customer: c, score, dist, used, givenIdx: g.i, surname: core.length > 1 });
   }
   if (!results.length) return { best: null, candidates: [], used: new Set() };
   results.sort((a, b) => b.score - a.score || a.dist - b.dist);
   const top = results[0];
   const ties = results.filter(r => r.score === top.score && r.dist === top.dist);
   // Same given name and nothing else to tell them apart -> ask which one
-  if (ties.length > 1) return { best: null, candidates: ties.map(r => r.customer), used: top.used, dist: top.dist };
-  return { best: top.customer, candidates: [top.customer], used: top.used, dist: top.dist };
+  if (ties.length > 1) return { best: null, candidates: ties.map(r => r.customer), used: top.used, dist: top.dist, givenIdx: top.givenIdx, results: ties };
+  return { best: top.customer, candidates: [top.customer], used: top.used, dist: top.dist, givenIdx: top.givenIdx, results: [top] };
 }
 
 function extractNewName(tokens, cls, skip) {
@@ -433,11 +433,44 @@ function findItems(tokens, skip) {
   return found;
 }
 
-const prettyName = toks => {
+/**
+ * A surname said after the first name decides who it is: "Ganesh Kulkarni" is not Ganesh Patil
+ * (a new customer), and "Kavita Sharma" may or may not be the Kavita already in the khata (ask,
+ * offering a new "Kavita Sharma"). Honorifics with a case ending ("ताईंचा", "जींचे") and
+ * "यांनी" are not surnames.
+ */
+function refineBySurname(match, tokens, cls, numIdx = new Set()) {
+  let newGuess = null;
+  if (match.results && match.givenIdx >= 0) {
+    const run = [match.givenIdx];
+    for (let i = match.givenIdx + 1; i < tokens.length && run.length < 3; i++) {
+      const t = tokens[i];
+      if (numIdx.has(i) || cls[i].kind !== 'word' || NOT_NAME(t.key) || honorificLike(t.key) || t.key.length < 2 || PHRASES.some(ph => ph.keys[0] === t.key)) break;
+      run.push(i);
+    }
+    const extra = run.slice(1).filter(i => !match.used.has(i));
+    if (extra.length) {
+      const said = prettyName(run.map(i => tokens[i]));
+      const maybe = match.results.filter(r => !r.surname || r.used.size > 1);
+      if (!maybe.length) match = { best: null, candidates: [], used: new Set() };
+      else if (maybe.every(r => r.used.size > 1)) match = { ...match, best: maybe.length === 1 ? maybe[0].customer : null, candidates: maybe.map(r => r.customer) };
+      else { match = { best: null, candidates: maybe.map(r => r.customer), used: new Set(run), dist: match.dist }; newGuess = said; }
+    }
+  }
+  return { match, newGuess };
+}
+const CASE_END = new Set(['', 'n', 'nc', 'nca', 'nce', 'nci', 'ncya', 'ni', 'na', 'ne', 'nna', 'ca', 'ce', 'ci', 'cya', 'la', 'le', 's', 'ko', 'ka', 'ke', 'ki']);
+const PRONOUN = new Set(['yani', 'yanca', 'yance', 'yanci', 'yancya', 'yanna', 'yan', 'unhone', 'unka', 'unki', 'unke', 'unko', 'inhone']);
+function honorificLike(k) {
+  if (HONORIFIC.has(k) || PRONOUN.has(k)) return true;
+  for (const h of HONORIFIC) if (h.length >= 2 && k.startsWith(h) && CASE_END.has(k.slice(h.length))) return true;
+  return false;
+}
+function prettyName(toks) {
   const raw = toks.map(t => t.raw).join(' ');
   const name = isDevanagari(raw) ? raw : raw.replace(/(^|\s)(\S)/g, (m, s, c) => s + c.toUpperCase());
   return { name, latin: isDevanagari(raw) ? displayLatin(raw) : name };
-};
+}
 const itemWord = (t, c) => c.kind === 'word' && !NOT_NAME(t.key) && t.key.length > 1;
 
 /** A run of unknown words that could be an item name ("Hide and Seek"). */
@@ -557,7 +590,9 @@ function parseSimple(text, customers) {
 
   // customer: match against tokens that aren't part of a number
   const nameTokens = tokens.map((t, i) => (numIdx.has(i) ? { raw: '', key: '' } : t));
-  const match = matchCustomers(nameTokens, customers);
+  const bySurname = refineBySurname(matchCustomers(nameTokens, customers), tokens, cls, numIdx);
+  let match = bySurname.match;
+  const newGuess = bySurname.newGuess;
 
   // items: known names first, then unknown names said with a unit
   const taken = new Set([...numIdx, ...(match.used || [])]);
@@ -658,6 +693,7 @@ function parseSimple(text, customers) {
     transcript: String(text || '').trim()
   };
   if (mode) out.mode = mode;
+  if (newGuess && !customer && match.candidates.length) out.newGuess = newGuess;
   if (price) out.price = price;
   if (phone) out.phone = phone;
   if (mode === 'full') { delete out.mode; out.full = true; }
@@ -896,10 +932,10 @@ export function parseChoice(text, options) {
 /** A name on its own: existing customer(s) or a new name. */
 export function parseName(text, customers) {
   const tokens = tokenize(text);
-  const m = matchCustomers(tokens, customers);
-  if (m.best) return { customer: m.best, candidates: [] };
-  if (m.candidates.length) return { customer: null, candidates: m.candidates };
   const cls = classify(tokens, false);
+  const { match: m, newGuess } = refineBySurname(matchCustomers(tokens, customers), tokens, cls);
+  if (m.best) return { customer: m.best, candidates: [] };
+  if (m.candidates.length) return { customer: null, candidates: m.candidates, newGuess };
   return { customer: null, candidates: [], newName: extractNewName(tokens, cls, new Set()) };
 }
 

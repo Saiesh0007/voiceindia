@@ -10,6 +10,7 @@ import { stockDelta, lowStock, lowAt, trends, baseQty } from './insights.js';
 import * as V from './voice.js';
 import * as R from './recorder.js';
 import * as API from './api.js';
+import { shrinkImage } from './images.js';
 
 const $ = sel => document.querySelector(sel);
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -98,6 +99,7 @@ function toast(msg, kind = 'ok', opts = {}) {
 function render() {
   L = t(lang());
   document.documentElement.lang = lang() === 'en' ? 'en-IN' : lang();
+  setFavicon(role() === 'shopkeeper' ? profile().logo : null);
   const app = $('#app');
   const s = S.get();
   if (!s.lang) { app.className = 'app no-dock'; app.innerHTML = viewOnboard(); return; }
@@ -115,9 +117,10 @@ function render() {
     return;
   }
   if (ui.view === 'customer' && !S.customer(ui.cid)) ui.view = 'home';
-  const html = ui.view === 'customer' ? viewCustomer() : ui.view === 'reminders' ? viewReminders() : viewHome();
-  const dock = ui.view === 'reminders' ? '' : viewDock();
-  app.className = 'app' + (ui.view === 'reminders' ? ' no-dock' : '');
+  const html = ui.view === 'customer' ? viewCustomer() : ui.view === 'reminders' ? viewReminders() : ui.view === 'profile' ? viewProfile() : viewHome();
+  const noDock = ui.view === 'reminders' || ui.view === 'profile';
+  const dock = noDock ? '' : viewDock();
+  app.className = 'app' + (noDock ? ' no-dock' : '');
   app.innerHTML = (expiredOffline ? `<div class="offline-banner" role="status">${esc(L.offlineGrace)}</div>` : '') +
     (sess.user.local ? `<div class="offline-banner" role="status">${esc(L.offlineDemoNote)}</div>` : '') + html + dock;
   if (ui.flash) {
@@ -164,7 +167,7 @@ function viewHome() {
       <span class="amt num ${bal === 0 ? 'zero' : bal < 0 ? 'adv' : ''}">${bal === 0 ? '—' : money(bal)}</span></button></li>`;
   };
   return `<header class="top">
-      <div class="brand"><span class="logo">${icon('mic', 24, 2.2)}</span><div><h1>${esc(lang() === 'en' ? s.shop.latin || s.shop.name : s.shop.name)}</h1><p>${esc(L.appName)} · <span id="sync-chip" class="sync-chip ${sync.status}">${esc((API.session() || { user: {} }).user.local ? L.syncLocal : L.sync[sync.status])}</span></p></div></div>
+      <div class="brand">${shopLogo()}<div><h1>${esc(lang() === 'en' ? s.shop.latin || s.shop.name : s.shop.name)}</h1><p>${esc(L.appName)} · <span id="sync-chip" class="sync-chip ${sync.status}">${esc((API.session() || { user: {} }).user.local ? L.syncLocal : L.sync[sync.status])}</span></p></div></div>
       <div class="top-actions">
         <button class="icon-btn ${counter.on ? 'on' : ''}" data-act="counter" aria-pressed="${counter.on}" aria-label="${esc(L.counter)}">${icon('speaker', 22)}</button>
         <button class="icon-btn" data-act="reminders" aria-label="${esc(L.remindersTitle)}">${icon('bell')}${anyToRemind ? '<span class="dot"></span>' : ''}</button>
@@ -325,7 +328,7 @@ function buildStatement(c, bal) {
     details: e.type === 'payment' ? [] : e.lines && e.lines.length ? e.lines.map(item_) : (e.items || []).length ? [e.items.map(itemName_).join(', ')] : []
   }));
   return {
-    lang: cl, LL, shop, name, no, now, rows, opening, credits, paid, bal, signed,
+    lang: cl, LL, shop, name, no, now, rows, opening, credits, paid, bal, signed, logo: profile().logo, address: profile().address,
     phone: c.phone ? fmtPhone(c.phone) : '', shopPhone: shopPhone ? fmtPhone(shopPhone) : '', upi: s.shop.upi || '',
     dateText: `${shortDate(now.getTime(), cl)} ${now.getFullYear()}`,
     labels: {
@@ -531,6 +534,7 @@ const toPending = (p, via) => ({
   cid: p.customer ? p.customer.id : null,
   candidates: p.candidates || [],
   newName: p.newName,
+  newGuess: p.newGuess || null,
   amount: p.amount,
   items: p.items,
   transcript: p.transcript,
@@ -651,7 +655,7 @@ function proceed() {
     if (p.amount === null || p.amount === undefined) return askAmount();
     return saveCash();
   }
-  if (!p.cid && !p.newName) return p.candidates && p.candidates.length > 1 ? askChoice() : askName();
+  if (!p.cid && !p.newName) return p.candidates && (p.candidates.length > 1 || (p.candidates.length && p.newGuess)) ? askChoice() : askName();
   // "Sunita ne poora hisaab chukta kar diya": the amount is whatever she owes now
   if (p.full && p.type === 'payment' && (p.amount === null || p.amount === undefined)) {
     const c = p.cid ? S.customer(p.cid) : null;
@@ -1083,7 +1087,147 @@ async function loadShop(sess) {
     }
   } finally { ui.loading = false; }
   syncCatalog();
+  loadProfile(sess);
   ui.view = 'home';
+}
+
+// ---------------------------------------------------------------- the shop's profile
+// Logo, shop-front photo, address and map. Kept on the phone (so it shows offline)
+// and on the server (so the shop's customers see it in their app).
+const PROFILE = 'bolokhata.profile';
+const blankProfile = () => ({ shopId: null, address: '', lat: null, lng: null, logo: null, photo: null, dirty: false });
+function profile() {
+  try {
+    const p = JSON.parse(localStorage.getItem(PROFILE) || 'null');
+    const sess = API.session();
+    if (p && sess && sess.shop && p.shopId === sess.shop.id) return { ...blankProfile(), ...p };
+  } catch (e) { /* fall through */ }
+  return blankProfile();
+}
+function saveProfile(p) {
+  const sess = API.session();
+  try { localStorage.setItem(PROFILE, JSON.stringify({ ...p, shopId: sess && sess.shop ? sess.shop.id : null })); }
+  catch (e) { toast(L.pfTooBig, 'warn'); return false; } // the phone's storage is full
+  return true;
+}
+async function loadProfile(sess) {
+  if (!sess || !sess.shop || sess.user.local) return;
+  const mine = profile();
+  if (mine.dirty) return pushProfile();
+  try {
+    const r = await API.call('GET', '/shop/profile');
+    saveProfile({ address: r.address, lat: r.lat, lng: r.lng, logo: r.logo, photo: r.photo, dirty: false });
+    if (!flow.sheet) render();
+  } catch (e) { /* offline: what the phone has is shown */ }
+}
+let profilePushing = false;
+async function pushProfile() {
+  const p = profile(), sess = API.session();
+  if (!p.dirty || profilePushing || !sess || sess.user.local || role() !== 'shopkeeper') return false;
+  profilePushing = true;
+  try {
+    await API.call('PUT', '/shop/profile', { address: p.address, lat: p.lat, lng: p.lng, logo: p.logo, photo: p.photo });
+    saveProfile({ ...profile(), dirty: false });
+    return true;
+  } catch (e) { return false; } finally { profilePushing = false; }
+}
+window.addEventListener('online', () => { pushProfile(); });
+
+let faviconNow = null;
+function setFavicon(url) {
+  const want = url || 'icon.svg';
+  if (want === faviconNow) return;
+  faviconNow = want;
+  const link = document.querySelector('link[rel="icon"]');
+  if (link) { link.href = want; link.type = url ? 'image/jpeg' : 'image/svg+xml'; }
+}
+const shopLogo = (size = 24) => {
+  const p = profile();
+  return p.logo ? `<img class="logo shop-logo" src="${esc(p.logo)}" alt="">` : `<span class="logo">${icon('mic', size, 2.2)}</span>`;
+};
+const mapEmbed = (lat, lng) => {
+  const d = 0.004;
+  return `https://www.openstreetmap.org/export/embed.html?bbox=${lng - d}%2C${lat - d * 0.6}%2C${lng + d}%2C${lat + d * 0.6}&layer=mapnik&marker=${lat}%2C${lng}`;
+};
+const mapLink = (lat, lng, address) => (lat !== null && lat !== undefined
+  ? `https://www.google.com/maps/dir/?api=1&destination=${lat},${lng}`
+  : `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(address || '')}`);
+function mapCard(lat, lng, address, title) {
+  const has = lat !== null && lat !== undefined;
+  if (!has && !address) return '';
+  return `<div class="map-card">
+      ${has ? `<iframe class="map" src="${esc(mapEmbed(lat, lng))}" title="${esc(title || L.pfMap)}" loading="lazy"></iframe>` : ''}
+      ${address ? `<p class="addr">${esc(address)}</p>` : ''}
+      <a class="btn secondary full" href="${esc(mapLink(lat, lng, address))}" target="_blank" rel="noopener">${icon('send', 20)}${esc(L.pfDirections)}</a>
+    </div>`;
+}
+
+function openProfile() {
+  closeSheet();
+  const p = profile();
+  ui.pf = { address: p.address, lat: p.lat, lng: p.lng, logo: p.logo, photo: p.photo, locating: false };
+  ui.view = 'profile'; render(); window.scrollTo({ top: 0 });
+}
+function viewProfile() {
+  const d = ui.pf || profile();
+  const s = S.get();
+  const name = lang() === 'en' ? s.shop.latin || s.shop.name : s.shop.name;
+  const has = d.lat !== null && d.lat !== undefined;
+  return `<div class="sub-top"><button class="back" data-act="home" aria-label="${esc(L.back)}">${icon('back', 26)}</button><h1>${esc(L.profileTitle)}</h1></div>
+    <section class="profile">
+      <div class="pf-photo card">
+        ${d.photo ? `<img src="${esc(d.photo)}" alt="${esc(L.pfPhoto)}">` : `<label class="pf-empty" for="pf-photo">${icon('file', 28)}<span>${esc(L.pfAddPhoto)}</span></label>`}
+        <div class="pf-photo-acts"><label class="btn secondary" for="pf-photo">${esc(d.photo ? L.pfChangePhoto : L.pfAddPhotoShort)}</label>
+          ${d.photo ? `<button class="link-btn" data-act="pf-clear" data-what="photo">${esc(L.pfRemove)}</button>` : ''}</div>
+        <input type="file" id="pf-photo" accept="image/*" hidden>
+      </div>
+      <div class="pf-logo card">
+        ${d.logo ? `<img class="pf-logo-img" src="${esc(d.logo)}" alt="${esc(L.pfLogo)}">` : `<span class="pf-logo-img empty" aria-hidden="true">${esc(initial(name))}</span>`}
+        <div class="pf-logo-txt"><b>${esc(name)}</b><span>${esc(L.pfLogoHint)}</span>
+          <div class="row-acts"><label class="btn secondary small" for="pf-logo">${esc(d.logo ? L.pfChange : L.pfAddLogo)}</label>
+          ${d.logo ? `<button class="link-btn" data-act="pf-clear" data-what="logo">${esc(L.pfRemove)}</button>` : ''}</div></div>
+        <input type="file" id="pf-logo" accept="image/*" hidden>
+      </div>
+      <label class="field"><span>${esc(L.pfAddress)}</span><textarea class="input" id="pf-addr" rows="3" maxlength="300" placeholder="${esc(L.pfAddressPh)}">${esc(d.address || '')}</textarea></label>
+      <div class="field"><span>${esc(L.pfMap)}</span>
+        <button class="btn secondary full" data-act="pf-locate" ${d.locating ? 'disabled' : ''}>${icon('down', 20)}${esc(d.locating ? L.pfLocating : has ? L.pfRelocate : L.pfLocate)}</button>
+        ${has ? `<iframe class="map" src="${esc(mapEmbed(d.lat, d.lng))}" title="${esc(L.pfMap)}" loading="lazy"></iframe>
+          <div class="row-acts"><a class="link-btn" href="${esc(mapLink(d.lat, d.lng))}" target="_blank" rel="noopener">${esc(L.pfMapOpen)}</a>
+          <button class="link-btn" data-act="pf-clear" data-what="location">${esc(L.pfRemoveLoc)}</button></div>` : ''}
+      </div>
+      <p class="fineprint">${esc(L.pfHint)}</p>
+      <div class="actions one"><button class="btn primary full" data-act="pf-save">${esc(L.save)}</button></div>
+    </section>`;
+}
+async function profileImage(input) {
+  const file = input.files && input.files[0];
+  if (!file || !ui.pf) return;
+  const logo = input.id === 'pf-logo';
+  try {
+    ui.pf[logo ? 'logo' : 'photo'] = await shrinkImage(file, logo ? { square: true, size: 256, limit: 100 * 1024 } : { max: 1280, quality: 0.75, limit: 600 * 1024 });
+  } catch (e) { toast(L.pfImgErr, 'warn'); }
+  ui.pf.address = ($('#pf-addr') || {}).value ?? ui.pf.address;
+  render();
+}
+function profileLocate() {
+  if (!navigator.geolocation) { toast(L.pfNoLocation, 'warn'); return; }
+  ui.pf.address = ($('#pf-addr') || {}).value ?? ui.pf.address;
+  ui.pf.locating = true; render();
+  navigator.geolocation.getCurrentPosition(pos => {
+    ui.pf.lat = Math.round(pos.coords.latitude * 1e6) / 1e6; ui.pf.lng = Math.round(pos.coords.longitude * 1e6) / 1e6;
+    ui.pf.locating = false; render(); toast(L.pfLocated);
+  }, () => { ui.pf.locating = false; render(); toast(L.pfNoLocation, 'warn'); }, { enableHighAccuracy: true, timeout: 15000, maximumAge: 60000 });
+}
+async function profileSave() {
+  const d = ui.pf;
+  d.address = (($('#pf-addr') || {}).value || '').trim();
+  if (!saveProfile({ address: d.address, lat: d.lat, lng: d.lng, logo: d.logo, photo: d.photo, dirty: true })) return;
+  const sess = API.session();
+  const sent = sess && sess.user.local ? true : await pushProfile();
+  if (sess && sess.user.local) saveProfile({ ...profile(), dirty: false });
+  ui.view = 'home'; ui.pf = null; render(); window.scrollTo({ top: 0 });
+  const m = sent ? L.pfSaved : L.pfSavedLater;
+  toast(m, sent ? 'ok' : 'warn'); say(m);
 }
 
 const loginField = (name, label, attrs = '') => `<label class="field"><span>${esc(label)}</span><input class="input" name="${name}" ${attrs} required></label>`;
@@ -1169,7 +1313,7 @@ function viewPortal() {
   if (p.open) return viewPortalShop();
   const shops = p.shops || [];
   const rows = shops.map(s => `<li><button class="row" data-act="portal-open" data-id="${esc(s.id)}">
-      <span class="avatar" aria-hidden="true">${esc(initial(lang() === 'en' ? s.latin || s.name : s.name))}</span>
+      ${s.logo ? `<img class="avatar shop-logo" src="${esc(s.logo)}" alt="">` : `<span class="avatar" aria-hidden="true">${esc(initial(lang() === 'en' ? s.latin || s.name : s.name))}</span>`}
       <span class="info"><span class="name">${esc(lang() === 'en' ? s.latin || s.name : s.name)}</span>
         <span class="meta">${esc([L.paidTotal(s.paid), s.lastAt ? L.lastOn(dateLabel(new Date(s.lastAt).getTime(), lang())) : ''].filter(Boolean).join(' · '))}</span></span>
       <span class="amt num ${s.balance > 0 ? '' : s.balance < 0 ? 'adv' : 'zero'}">${esc(balLabel(s.balance))}</span></button></li>`).join('');
@@ -1197,12 +1341,15 @@ function viewPortalShop() {
       <span class="info"><span class="title">${esc((e.type === 'credit' ? L.credit : L.payment) + (items ? ' · ' + items : ''))}</span><span class="meta">${esc(dateLabel(new Date(e.at).getTime(), lang()))}</span></span>
       <span class="right"><span class="amt num ${e.type}">${e.type === 'credit' ? '+' : '−'}${money(e.amount)}</span></span></div></li>`;
   }).join('');
-  return `<div class="portal"><div class="sub-top"><button class="back" data-act="portal-back" aria-label="${esc(L.back)}">${icon('back', 26)}</button><h1>${esc(name)}</h1></div>
+  return `<div class="portal"><div class="sub-top"><button class="back" data-act="portal-back" aria-label="${esc(L.back)}">${icon('back', 26)}</button>
+      ${d.shop.logo ? `<img class="sub-logo shop-logo" src="${esc(d.shop.logo)}" alt="">` : ''}<h1>${esc(name)}</h1></div>
+    ${d.shop.photo ? `<div class="shop-front"><img src="${esc(d.shop.photo)}" alt="${esc(L.pfPhoto)}"></div>` : ''}
     <section class="hero card">
       <div class="big num ${d.balance > 0 ? '' : d.balance < 0 ? 'adv' : 'zero'}">${esc(balLabel(d.balance))}</div>
       ${upi ? `<a class="btn whatsapp full" href="${esc(upi)}">${icon('send', 22)}${esc(L.payUpi)} · ${money(d.balance)}</a>` : ''}
       <button class="btn secondary full" data-act="portal-listen">${icon('speaker', 22)}${esc(L.listen)}</button>
     </section>
+    ${d.shop.address || d.shop.lat !== null && d.shop.lat !== undefined ? `<section class="section"><div class="list-head"><h2>${esc(L.pfWhere)}</h2></div>${mapCard(d.shop.lat, d.shop.lng, d.shop.address, name)}</section>` : ''}
     <section class="section"><div class="list-head"><h2>${esc(L.history)}</h2></div><ul class="card list">${rows || '<li class="empty">—</li>'}</ul></section></div>`;
 }
 async function openPortalShop(id) {
@@ -1238,6 +1385,7 @@ async function doLogout() {
   if (munim.on) stopMunim(true);
   await API.logout();
   S.replaceState({}, null); // nothing of this shop stays on a shared phone
+  localStorage.removeItem(PROFILE);
   ui.view = 'home'; ui.portal = null; ui.login = { tab: 'shop', mode: 'login', error: '', busy: false };
   render();
 }
@@ -1552,7 +1700,7 @@ function askName() {
     for (const a of alts) {
       const r = parseName(a, S.get().customers);
       if (r.customer) { p.cid = r.customer.id; return proceed(); }
-      if (r.candidates.length > 1) { p.candidates = r.candidates; return askChoice(); }
+      if (r.candidates.length > 1 || (r.candidates.length && r.newGuess)) { p.candidates = r.candidates; p.newGuess = r.newGuess || null; return askChoice(); }
       if (r.newName) { p.newName = r.newName; return proceed(); }
     }
     if (++retry.n < 2) sayThenListen(L.askName, handler, L.orTap);
@@ -1599,7 +1747,7 @@ function askChoice() {
   openSheet(`<h2>${esc(L.whichOne(given))}</h2>
     ${earHTML(L.whichHint)}
     <div class="options">${optsHTML}
-      ${canAdd ? `<button class="option" data-act="choose-new"><span class="no plus">+</span><span class="info"><span class="name">${esc(L.newNamed(given))}</span></span></button>` : ''}
+      ${canAdd ? `<button class="option" data-act="choose-new"><span class="no plus">+</span><span class="info"><span class="name">${esc(L.newNamed(p.newGuess ? (lang() === 'en' ? p.newGuess.latin : p.newGuess.name) : given))}</span></span></button>` : ''}
     </div>`, 'choice');
   const retry = { n: 0 };
   const handler = (alts) => {
@@ -2002,6 +2150,7 @@ function openSettings() {
     <label class="field"><span>${esc(L.upiId)}</span><input class="input" id="s-upi" value="${esc(s.shop.upi)}" placeholder="${esc(L.upiPlaceholder)}" inputmode="email" spellcheck="false" autocomplete="off"></label>
     <div class="toggle"><span>${esc(L.voiceReplies)}</span><button class="switch" role="switch" aria-checked="${s.voiceReplies}" data-act="s-voice" aria-label="${esc(L.voiceReplies)}"></button></div>
     <div class="toggle"><span>${esc(L.consentSetting)}</span><button class="switch" role="switch" aria-checked="${consentOn()}" data-act="s-consent" aria-label="${esc(L.consentSetting)}"></button></div>
+    <button class="btn secondary full" style="margin-top:12px" data-act="profile">${icon('file', 20)}${esc(L.profileBtn)}</button>
     <button class="btn secondary full" style="margin-top:12px" data-act="price-list">${esc(L.priceList)}</button>
     <div class="account-box"><span>${esc(L.account)}</span><b>${esc((API.session().user || {}).name || '')} · ${esc((API.session().user || {}).phone || '')}</b>
       <span id="sync-chip" class="sync-chip ${sync.status}">${esc(L.sync[sync.status])}</span>
@@ -2018,6 +2167,15 @@ const actions = {
   open: el => { closeSheet(); ui.view = 'customer'; ui.cid = el.dataset.id; render(); window.scrollTo({ top: 0 }); },
   reminders: () => openReminders(false),
   settings: () => openSettings(),
+  profile: () => openProfile(),
+  'pf-locate': () => profileLocate(),
+  'pf-save': () => profileSave(),
+  'pf-clear': el => {
+    if (!ui.pf) return;
+    ui.pf.address = ($('#pf-addr') || {}).value ?? ui.pf.address;
+    if (el.dataset.what === 'location') { ui.pf.lat = null; ui.pf.lng = null; } else ui.pf[el.dataset.what] = null;
+    render();
+  },
   type: () => openType(),
   manual: () => openManual(),
   'stop-listen': () => V.stopListening(false),
@@ -2028,7 +2186,12 @@ const actions = {
   'add-new-name': () => { const v = ($('#new-name') || {}).value; if (v && v.trim()) { flow.pending.newName = { name: v.trim(), latin: v.trim() }; cancelListening(); proceed(); } },
   'amount-go': () => { const v = parseAmount(($('#amt') || {}).value || ''); if (v) { flow.pending.amount = v; flow.pending.fromBill = false; cancelListening(); proceed(); } else $('#amt').focus(); },
   choose: el => { cancelListening(); choose(+el.dataset.i); },
-  'choose-new': () => { const p = flow.pending; cancelListening(); p.newName = { name: firstWord(p.candidates[0]), latin: p.candidates[0].latin.split(' ')[0] }; p.candidates = []; proceed(); },
+  'choose-new': () => {
+    const p = flow.pending; cancelListening();
+    p.candidates = [];
+    if (p.newGuess) { p.newName = p.newGuess; p.newGuess = null; return proceed(); }
+    return askName(); // only a first name was said, and it's already taken: ask for the full name
+  },
   'confirm-yes': () => { cancelListening(); V.stopSpeaking(); confirmYes(); },
   'confirm-no': () => { cancelListening(); V.stopSpeaking(); confirmNo(); },
   'flip-type': () => { const p = flow.pending; cancelListening(); p.fixes = []; p.type = p.type === 'credit' ? 'payment' : 'credit'; showConfirm(); },
@@ -2185,7 +2348,10 @@ document.addEventListener('input', ev => {
   }
   if (ev.target.id === 'upi') { saveUpi(); }
 });
-document.addEventListener('change', ev => { if (ev.target.id === 'upi') render(); });
+document.addEventListener('change', ev => {
+  if (ev.target.id === 'upi') render();
+  if (ev.target.id === 'pf-logo' || ev.target.id === 'pf-photo') profileImage(ev.target);
+});
 
 document.addEventListener('keydown', ev => {
   if (ev.key === 'Enter') {

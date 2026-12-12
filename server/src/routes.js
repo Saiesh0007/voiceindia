@@ -146,6 +146,43 @@ api.patch('/api/shop', async ctx => {
   return { id: s.id, name: s.name, latin: s.latin, upi: s.upi, lang: s.lang, voiceReplies: s.voice_replies, consent: s.consent };
 });
 
+// The shop's profile: logo, shop-front photo, address and map location.
+const LOGO_MAX = 120 * 1024, PHOTO_MAX = 700 * 1024; // characters of data URL
+const IMAGE = /^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/;
+const profileOf = s => ({ address: s.address || '', lat: s.lat ?? null, lng: s.lng ?? null, logo: s.logo || null, photo: s.photo || null,
+  updatedAt: s.profile_at || null });
+function image(v, max, field) {
+  if (v === undefined) return undefined;
+  if (v === null || v === '') return null;
+  if (typeof v !== 'string' || !IMAGE.test(v)) throw bad('bad_image', `${field} must be a JPEG, PNG or WebP data URL`);
+  if (v.length > max) throw new HttpError(413, 'image_too_large', `${field} is too large`);
+  return v;
+}
+api.get('/api/shop/profile', async ctx => {
+  const shop = await shopCtx(ctx, { query: q });
+  const r = await q('select address, lat, lng, logo, photo, profile_at from shops where id = $1', [shop.id]);
+  return profileOf(r.rows[0]);
+});
+api.put('/api/shop/profile', async ctx => {
+  const shop = await shopCtx(ctx, { query: q });
+  const b = ctx.body || {};
+  const logo = image(b.logo, LOGO_MAX, 'logo'), photo = image(b.photo, PHOTO_MAX, 'photo');
+  let lat = b.lat, lng = b.lng;
+  if (lat === null || lng === null) { lat = null; lng = null; }
+  else if (lat !== undefined || lng !== undefined) {
+    lat = Number(lat); lng = Number(lng);
+    if (!Number.isFinite(lat) || !Number.isFinite(lng) || Math.abs(lat) > 90 || Math.abs(lng) > 180) throw bad('bad_location');
+  }
+  const sets = [], vals = [shop.id];
+  const put = (col, v) => { if (v !== undefined) { vals.push(v); sets.push(`${col} = $${vals.length}`); } };
+  put('logo', logo); put('photo', photo);
+  if (b.address !== undefined) put('address', String(b.address || '').trim().slice(0, 300));
+  if (lat !== undefined) { put('lat', lat); put('lng', lng); }
+  sets.push('profile_at = now()');
+  const r = await q(`update shops set ${sets.join(', ')} where id = $1 returning address, lat, lng, logo, photo, profile_at`, vals);
+  return profileOf(r.rows[0]);
+});
+
 // The phone app's backup and restore.
 // One round trip each: the session already knows the shop.
 const sessionShop = ctx => { role('shopkeeper')(ctx); if (!ctx.user.shop_id) throw new HttpError(404, 'no_shop'); return { id: ctx.user.shop_id }; };
@@ -452,24 +489,26 @@ api.get('/api/shop/trends', async ctx => {
 // ================================================================ customers: every shop they owe
 api.get('/api/me/shops', async ctx => {
   role('customer')(ctx);
-  const r = await q(`select s.id, s.name, s.latin, s.upi,
+  const r = await q(`select s.id, s.name, s.latin, s.upi, s.logo, s.address,
       coalesce(sum(case when e.type = 'credit' then e.amount when e.type = 'payment' then -e.amount end), 0) as balance,
       coalesce(sum(e.amount) filter (where e.type = 'payment'), 0) as paid, max(e.at) as last_at
     from customers cu join shops s on s.id = cu.shop_id left join entries e on e.customer_id = cu.id
     where cu.phone = $1 group by s.id order by balance desc`, [ctx.user.phone]);
-  const shops = r.rows.map(x => ({ id: x.id, name: x.name, latin: x.latin, upi: x.upi || null, balance: money(x.balance), paid: money(x.paid), lastAt: x.last_at }));
+  const shops = r.rows.map(x => ({ id: x.id, name: x.name, latin: x.latin, upi: x.upi || null, logo: x.logo || null, address: x.address || '',
+    balance: money(x.balance), paid: money(x.paid), lastAt: x.last_at }));
   return { shops, totalDue: money(shops.reduce((a, s) => a + Math.max(0, s.balance), 0)) };
 });
 api.get('/api/me/shops/:shopId', async ctx => {
   role('customer')(ctx);
   if (!/^[0-9a-f-]{36}$/i.test(ctx.params.shopId)) throw notFound('no_shop');
-  const shop = (await q('select id, name, latin, upi from shops where id = $1', [ctx.params.shopId])).rows[0];
+  const shop = (await q('select id, name, latin, upi, logo, photo, address, lat, lng from shops where id = $1', [ctx.params.shopId])).rows[0];
   if (!shop) throw notFound('no_shop');
   const e = await q(`select e.client_id, e.type, e.amount, e.items, e.lines, e.at from entries e join customers cu on cu.id = e.customer_id
     where cu.shop_id = $1 and cu.phone = $2 order by e.at desc limit 200`, [shop.id, ctx.user.phone]);
   if (!e.rows.length && !(await q('select 1 from customers where shop_id = $1 and phone = $2', [shop.id, ctx.user.phone])).rows[0]) throw notFound('no_shop');
   const balance = e.rows.reduce((a, x) => a + (x.type === 'credit' ? x.amount : -x.amount), 0);
-  return { shop: { id: shop.id, name: shop.name, latin: shop.latin, upi: shop.upi || null }, balance: money(balance),
+  return { shop: { id: shop.id, name: shop.name, latin: shop.latin, upi: shop.upi || null, logo: shop.logo || null, photo: shop.photo || null,
+    address: shop.address || '', lat: shop.lat ?? null, lng: shop.lng ?? null }, balance: money(balance),
     entries: e.rows.map(x => ({ id: x.client_id, type: x.type, amount: x.amount, items: x.items, lines: x.lines, at: x.at })) };
 });
 

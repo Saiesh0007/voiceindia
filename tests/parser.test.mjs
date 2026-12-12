@@ -520,3 +520,28 @@ test('"मुनीम जी चालू/बंद करो" turns hands-free
   assert.equal(p('मुनीम जी undo करो').intent, 'undo');
   assert.notEqual(p('मुनीम जी सुनीता 200 उधार').intent, 'munim');
 });
+
+test('full names: a different surname is a new customer, never someone else', () => {
+  const kavita = [...CUSTOMERS, { id: 'k1', name: 'कविता', latin: 'Kavita' }];
+  // a surname that isn't theirs: a new customer with the whole name
+  for (const [t, name] of [['Ganesh Kulkarni 100 udhaar', 'Ganesh Kulkarni'], ['गणेश कुलकर्णी 100 उधार', 'गणेश कुलकर्णी'], ['Rahul Kumar Verma ko 150 udhaar', 'Rahul Kumar Verma'], ['Kavita Sharma 200 udhaar', 'Kavita Sharma']]) {
+    const r = p(t);
+    assert.equal(r.customer, null, t);
+    assert.equal(r.newName.name, name, t);
+  }
+  // the customer has no surname: ask, offering the whole name as a new customer
+  for (const [t, who, guess] of [['Kavita Sharma 200 udhaar', 'Kavita', 'Kavita Sharma'], ['Mohan Lal 50 udhaar', 'Mohan ji', 'Mohan Lal'], ['Ramesh Gupta 100 udhaar', 'Ramesh bhaiya', 'Ramesh Gupta']]) {
+    const r = parseCommand(t, kavita);
+    assert.equal(r.customer, null, t);
+    assert.deepEqual(r.candidates.map(c => c.latin), [who], t);
+    assert.equal(r.newGuess.name, guess, t);
+  }
+  // their own surname, honorifics and Marathi case endings still find them
+  assert.equal(p('Ganesh Patil 100 udhaar').customer.latin, 'Ganesh Patil');
+  assert.equal(p('Ramesh Soni 100 udhaar').customer.latin, 'Ramesh Soni');
+  assert.equal(p('सुनीता ताईंचे 200 उधार लिहा').customer.latin, 'Sunita didi');
+  assert.equal(p('Sunita doodh 50').customer.latin, 'Sunita didi');
+  // the name asked for on its own
+  assert.equal(parseName('Ganesh Kulkarni', CUSTOMERS).newName.name, 'Ganesh Kulkarni');
+  assert.equal(parseName('Ramesh Gupta', CUSTOMERS).newGuess.name, 'Ramesh Gupta');
+});

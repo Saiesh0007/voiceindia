@@ -458,3 +458,30 @@ svg { flex: none; }
 .weekly-card .txt span { color: var(--ink); font-size: 15px; }
 .weekly-card .acts { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
 .weekly-card .btn { padding: 10px 14px; gap: 8px; }
+
+/* ---- shop profile */
+img.logo.shop-logo { object-fit: cover; padding: 0; background: #fff; }
+img.avatar.shop-logo { object-fit: cover; padding: 0; background: #fff; }
+.sub-top .sub-logo { width: 40px; height: 40px; border-radius: 12px; object-fit: cover; flex: none; }
+.profile { padding: 0 16px 32px; display: flex; flex-direction: column; gap: 14px; }
+.pf-photo { padding: 0; overflow: hidden; }
+.pf-photo img { display: block; width: 100%; aspect-ratio: 16 / 10; object-fit: cover; }
+.pf-empty { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; aspect-ratio: 16 / 10; color: var(--muted); background: var(--chip); cursor: pointer; font-weight: 600; text-align: center; padding: 12px; }
+.pf-photo-acts { display: flex; align-items: center; gap: 14px; padding: 12px; }
+.pf-logo { display: flex; gap: 14px; align-items: center; padding: 14px; }
+.pf-logo-img { width: 76px; height: 76px; border-radius: 20px; object-fit: cover; flex: none; border: 1px solid var(--line); }
+.pf-logo-img.empty { display: grid; place-items: center; background: var(--pen-tint); color: var(--pen); font: 800 32px/1 'Baloo 2', sans-serif; }
+.pf-logo-txt { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.pf-logo-txt b { font-size: 18px; }
+.pf-logo-txt > span { font-size: 13px; color: var(--muted); line-height: 1.35; }
+.row-acts { display: flex; align-items: center; gap: 14px; margin-top: 6px; flex-wrap: wrap; }
+.profile label.btn { cursor: pointer; }
+.btn.small { min-height: 40px; padding: 8px 14px; font-size: 15px; }
+.profile textarea.input { resize: vertical; min-height: 84px; font: inherit; line-height: 1.4; }
+.map { display: block; width: 100%; height: 200px; border: 0; border-radius: 16px; margin-top: 10px; background: var(--chip); }
+.map-card { display: flex; flex-direction: column; gap: 10px; background: var(--surface, #fff); border-radius: 20px; padding: 12px; border: 1px solid var(--line); }
+.map-card .map { margin-top: 0; }
+.map-card .addr { margin: 0; font-size: 16px; line-height: 1.4; }
+.shop-front { margin: 0 16px 12px; border-radius: 20px; overflow: hidden; }
+.shop-front img { display: block; width: 100%; aspect-ratio: 16 / 9; object-fit: cover; }
+.map-card a.btn { text-decoration: none; }

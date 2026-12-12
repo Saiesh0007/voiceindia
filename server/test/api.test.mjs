@@ -234,3 +234,48 @@ test('many honest logins from one IP are never blocked', async () => {
   const s = await shopkeeper();
   for (let i = 0; i < 30; i++) assert.equal((await call('POST', '/api/auth/shopkeeper/login', { phone: s.phone, pin: '4321' })).status, 200, `login ${i + 1}`);
 });
+
+test('the shop profile: logo, shop-front photo, address and map, seen by its customers', async () => {
+  const a = await shopkeeper('Profile Shop');
+  const empty = await call('GET', '/api/shop/profile', null, a.token);
+  assert.equal(empty.status, 200);
+  assert.deepEqual({ ...empty.body, updatedAt: null }, { address: '', lat: null, lng: null, logo: null, photo: null, updatedAt: null });
+  const logo = 'data:image/jpeg;base64,' + 'A'.repeat(2000);
+  const photo = 'data:image/jpeg;base64,' + 'B'.repeat(20000);
+  const put = await call('PUT', '/api/shop/profile', { logo, photo, address: ' Shop 4, MG Road, Electronic City ', lat: 12.8452, lng: 77.6602 }, a.token);
+  assert.equal(put.status, 200, JSON.stringify(put.body));
+  assert.equal(put.body.address, 'Shop 4, MG Road, Electronic City');
+  assert.equal(put.body.logo, logo);
+  assert.equal(put.body.lat, 12.8452);
+  // change only the address: the rest stays
+  const addr = await call('PUT', '/api/shop/profile', { address: 'Shop 5, MG Road' }, a.token);
+  assert.equal(addr.body.logo, logo);
+  assert.equal(addr.body.photo, photo);
+  assert.equal(addr.body.lng, 77.6602);
+  // refused: not an image, too large, a bad location
+  assert.equal((await call('PUT', '/api/shop/profile', { logo: 'data:text/html;base64,PHNjcmlwdD4=' }, a.token)).status, 400);
+  assert.equal((await call('PUT', '/api/shop/profile', { logo: 'javascript:alert(1)' }, a.token)).status, 400);
+  assert.equal((await call('PUT', '/api/shop/profile', { logo: 'data:image/jpeg;base64,' + 'A'.repeat(200 * 1024) }, a.token)).status, 413);
+  assert.equal((await call('PUT', '/api/shop/profile', { lat: 200, lng: 77 }, a.token)).status, 400);
+  // only the shopkeeper edits it
+  const custPhone = phone();
+  created.push(custPhone);
+  const c = await call('POST', '/api/shop/customers', { name: 'Ravi', phone: custPhone }, a.token);
+  await call('POST', '/api/shop/entries', { customerId: c.body.id, type: 'credit', amount: 120 }, a.token);
+  const inv = await call('POST', `/api/shop/customers/${c.body.id}/invite`, null, a.token);
+  const reg = await call('POST', '/api/auth/customer/register', { phone: custPhone, pin: '5555', code: inv.body.code });
+  assert.equal((await call('PUT', '/api/shop/profile', { address: 'x' }, reg.body.token)).status, 403);
+  // the customer sees the logo in the list, and everything on the shop's page
+  const me = (await call('GET', '/api/me/shops', null, reg.body.token)).body;
+  assert.equal(me.shops[0].logo, logo);
+  assert.equal(me.shops[0].address, 'Shop 5, MG Road');
+  assert.equal(me.shops[0].photo, undefined, 'the list stays light: no photo');
+  const d = (await call('GET', `/api/me/shops/${me.shops[0].id}`, null, reg.body.token)).body;
+  assert.equal(d.shop.photo, photo);
+  assert.equal(d.shop.lat, 12.8452);
+  // remove the logo and the location
+  const rm = await call('PUT', '/api/shop/profile', { logo: null, lat: null, lng: null }, a.token);
+  assert.equal(rm.body.logo, null);
+  assert.equal(rm.body.lat, null);
+  assert.equal(rm.body.photo, photo);
+});

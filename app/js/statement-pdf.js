@@ -4,6 +4,7 @@
 // PDF file as an image. No library, no server, works offline.
 
 import { money, shortDate } from './i18n.js';
+import { imageFrom } from './images.js';
 
 const W = 1240, H = 1754; // A4 at 150 dpi
 const M = 80;             // page margin
@@ -19,6 +20,7 @@ const COL = { date: M + 16, details: M + 200, credit: W - M - 200, paid: W - M -
  */
 export async function statementPdf(st) {
   if (document.fonts && document.fonts.ready) { try { await document.fonts.ready; } catch (e) { /* draw with what's there */ } }
+  const logo = await imageFrom(st.logo);
   const pages = [];
   let ctx, y;
   const newPage = first => {
@@ -42,11 +44,27 @@ export async function statementPdf(st) {
   };
 
   function header() {
-    ctx.fillStyle = C.head; ctx.fillRect(0, 0, W, 210);
-    font(800, 58, DISPLAY); text(st.shop, M, 100, { color: '#FFFFFF' });
-    font(600, 30); text(`${st.labels.title} · ${st.labels.no} ${st.no}`, M, 156, { color: C.headText });
+    const band = st.address ? 250 : 210;
+    ctx.fillStyle = C.head; ctx.fillRect(0, 0, W, band);
+    let x = M;
+    if (logo) { // the shop's own logo, a rounded square at the left of the header
+      const sz = 130, ly = 40;
+      ctx.save(); ctx.beginPath();
+      if (ctx.roundRect) ctx.roundRect(M, ly, sz, sz, 26); else ctx.rect(M, ly, sz, sz);
+      ctx.clip(); ctx.fillStyle = '#FFFFFF'; ctx.fillRect(M, ly, sz, sz); ctx.drawImage(logo, M, ly, sz, sz); ctx.restore();
+      x = M + sz + 34;
+    }
+    font(800, 58, DISPLAY); text(st.shop, x, 100, { color: '#FFFFFF' });
+    font(600, 30); text(`${st.labels.title} · ${st.labels.no} ${st.no}`, x, 156, { color: C.headText });
     font(600, 28); text(`${st.labels.date}: ${st.dateText}`, W - M, 156, { color: C.headText, align: 'right' });
-    let yy = 280;
+    if (st.address) {
+      font(400, 24);
+      let a = st.address.replace(/\s+/g, ' ');
+      while (ctx.measureText(a).width > W - x - M && a.length > 10) a = a.slice(0, -2);
+      if (a !== st.address.replace(/\s+/g, ' ')) a = a.trimEnd() + '…';
+      text(a, x, 204, { color: C.headText });
+    }
+    let yy = band + 70;
     font(600, 24); text(st.labels.customer, M, yy, { color: C.muted });
     if (st.shopPhone) text(st.labels.shopPhone, W - M, yy, { color: C.muted, align: 'right' });
     yy += 46;
