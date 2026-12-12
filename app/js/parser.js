@@ -52,8 +52,12 @@ for (const [w, v] of Object.entries({
   dedh: 'x1.5', derh: 'x1.5', डेढ़: 'x1.5', deed: 'x1.5', दीड: 'x1.5',
   sadhe: '+0.5', saadhe: '+0.5', साढ़े: '+0.5', साढे: '+0.5', saade: '+0.5', साडे: '+0.5',
   paune: '-0.25', पौने: '-0.25', pavne: '-0.25', पावणे: '-0.25',
-  sava: '+0.25', savva: '+0.25', सवा: '+0.25'
+  sava: '+0.25', savva: '+0.25', सवा: '+0.25',
+  aadha: 'x0.5', adha: 'x0.5', aadhaa: 'x0.5', आधा: 'x0.5', आधी: 'x0.5', half: 'x0.5', ardha: 'x0.5', अर्धा: 'x0.5', अर्धी: 'x0.5',
+  paav: 'x0.25', pav: 'x0.25', पाव: 'x0.25', quarter: 'x0.25'
 })) FRAC.set(key(w), v);
+// "पाव" is a quarter only before a unit ("पाव किलो"); otherwise it's bread.
+const PAAV = key('पाव');
 
 // Words that are numbers only when next to another number word or "rupees".
 const AMBIGUOUS_NUM = set(['do', 'so', 'saath', 'sath', 'one', 'char', 'sat', 'tis', 'bis', 'das', 'ath']);
@@ -61,13 +65,20 @@ const JOIN = set(['and', 'aur']);
 const CURRENCY = set(['rupaye', 'rupaiye', 'rupay', 'rupaya', 'rupye', 'rupees', 'rupee', 'rs', 'rupiya', 'रुपये', 'रुपए', 'रुपया', 'रूपये', 'रुपयांचे', 'रुपयांची', 'inr']);
 const UNIT = set(['kilo', 'kg', 'kilogram', 'kgs', 'gram', 'gm', 'grams', 'litre', 'liter', 'ltr', 'packet', 'paket', 'pkt', 'packets',
   'dozen', 'darjan', 'piece', 'pieces', 'pc', 'bori', 'bag', 'bottle', 'botal', 'किलो', 'लीटर', 'लिटर', 'पैकेट', 'पाकीट', 'दर्जन', 'डझन',
-  'ग्राम', 'बोतल', 'बाटली', 'नग', 'पुडा', 'पुड़िया']);
+  'ग्राम', 'बोतल', 'बाटली', 'नग', 'पुडा', 'पुड़िया', 'ml', 'millilitre', 'ग्रॅम', 'पीस', 'किलोग्राम']);
+const UNIT_CANON = new Map();
+for (const [u, words] of Object.entries({
+  kg: ['kilo', 'kg', 'kilogram', 'kgs', 'किलो', 'किलोग्राम'], g: ['gram', 'gm', 'grams', 'ग्राम', 'ग्रॅम'],
+  l: ['litre', 'liter', 'ltr', 'लीटर', 'लिटर'], ml: ['ml', 'millilitre'],
+  packet: ['packet', 'paket', 'pkt', 'packets', 'पैकेट', 'पाकीट', 'पुडा', 'पुड़िया'], dozen: ['dozen', 'darjan', 'दर्जन', 'डझन'],
+  piece: ['piece', 'pieces', 'pc', 'नग', 'पीस'], bottle: ['bottle', 'botal', 'बोतल', 'बाटली'], bag: ['bori', 'bag']
+})) for (const w of words) UNIT_CANON.set(key(w), u);
 
 // ------------------------------------------------------------------ keywords
 const CREDIT = set(['udhaar', 'udhar', 'udhari', 'udaar', 'udhaari', 'उधार', 'उधारी', 'credit', 'likh', 'likho', 'likhna', 'likhdo',
   'likha', 'likhiye', 'लिख', 'लिखो', 'लिखना', 'लिखिए', 'लिखा', 'liha', 'lihun', 'लिहा', 'लिहून', 'मांडा', 'khate', 'khata', 'खाते', 'खाता',
   'owe', 'owes', 'add', 'saman', 'samaan', 'सामान', 'सौदा']);
-const PAYMENT = set(['jama', 'jamaa', 'जमा', 'payment', 'paid', 'pay', 'chukaya', 'chukaye', 'chuka', 'चुकाया', 'चुकाए', 'wapas', 'vapas',
+const PAYMENT = set(['prapt', 'प्राप्त', 'jama', 'jamaa', 'जमा', 'payment', 'paid', 'pay', 'chukaya', 'chukaye', 'chuka', 'चुकाया', 'चुकाए', 'wapas', 'vapas',
   'waapas', 'वापस', 'lautaye', 'लौटाए', 'mile', 'mila', 'मिले', 'मिला', 'bhare', 'bharle', 'भरे', 'भरले', 'parat', 'परत', 'received', 'returned']);
 const GIVE = set(['diye', 'diya', 'die', 'de', 'dedi', 'dediye', 'दिए', 'दिये', 'दिया', 'दे', 'dile', 'दिले', 'dila', 'दिला', 'gave', 'given']);
 const TAKE = set(['liya', 'liye', 'lie', 'लिया', 'लिए', 'liye', 'gaya', 'ghetle', 'ghetla', 'घेतले', 'घेतला', 'nele', 'नेले', 'uthaya', 'उठाया', 'took', 'bought']);
@@ -81,12 +92,22 @@ const QUESTION = set(['kitna', 'kitne', 'kitni', 'कितना', 'कित�
 const SUMMARY = set(['aaj', 'aj', 'आज', 'today', 'total', 'kul', 'कुल', 'ekun', 'एकूण', 'din', 'दिन', 'sab', 'sabka', 'सबका', 'saglyanche', 'सगळ्यांचे']);
 const REMIND = set(['reminder', 'reminders', 'remind', 'रिमाइंडर', 'रिमाइंडर्स', 'yaad', 'याद', 'message', 'messages', 'मैसेज', 'मेसेज', 'sandesh',
   'संदेश', 'aathavan', 'आठवण', 'whatsapp', 'व्हाट्सएप', 'व्हॉट्सॲप']);
-const UNDO = set(['galat', 'गलत', 'galti', 'गलती', 'undo', 'mitao', 'mita', 'मिटाओ', 'मिटा', 'hatao', 'hata', 'हटाओ', 'हटा', 'cancel', 'कैंसल',
+const UNDO = set(['wrong', 'galat', 'गलत', 'galti', 'गलती', 'undo', 'mitao', 'mita', 'मिटाओ', 'मिटा', 'hatao', 'hata', 'हटाओ', 'हटा', 'cancel', 'कैंसल',
   'chuk', 'chook', 'चूक', 'radd', 'रद्द', 'kadhun', 'काढून', 'delete', 'remove']);
 const TAKE_BACK = set(['lo', 'lelo', 'le', 'लो', 'ले', 'घ्या']);
 // "Who owes the most?" / "Whose due is oldest?"
 const SUPER = set(['sabse', 'सबसे', 'sarvat', 'सर्वात', 'saglyat', 'सगळ्यात', 'most', 'highest', 'biggest', 'largest', 'maximum', 'top']);
 const OLDEST = set(['purana', 'puraana', 'पुराना', 'पुरानी', 'पुराने', 'purani', 'oldest', 'longest', 'juna', 'जुना', 'जुने', 'जुनी', 'der', 'देर']);
+// UPI soundbox announcements: "Paytm पर ₹500 प्राप्त हुए", "Received rupees 500 on PhonePe"
+const PRAPT = set(['prapt', 'praapt', 'प्राप्त', 'credited', 'मिळाले', 'milale']);
+const UPI_APP = set(['paytm', 'पेटीएम', 'phonepe', 'phone', 'फोनपे', 'फ़ोनपे', 'फोन', 'bharatpe', 'भारतपे', 'gpay', 'googlepay', 'google', 'गूगल',
+  'upi', 'यूपीआई', 'amazonpay', 'amazon', 'mobikwik', 'freecharge', 'bhim', 'भीम', 'soundbox']);
+// "पारले जी का भाव 10 रुपये", "नया सामान पोहा 50 रुपये किलो"
+const PRICE = set(['rate', 'ret', 'रेट', 'bhav', 'bhaav', 'भाव', 'daam', 'dam', 'दाम', 'kimat', 'keemat', 'कीमत', 'किंमत', 'price', 'mrp', 'dar', 'दर']);
+const NEWW = set(['naya', 'नया', 'nayi', 'नई', 'नवीन', 'navin', 'navi', 'नवी', 'new']);
+const ITEMW = set(['saman', 'samaan', 'सामान', 'item', 'vastu', 'वस्तू', 'वस्तु', 'product', 'maal', 'माल', 'cheez', 'चीज़', 'चीज']);
+// "later" when asked whose payment it was
+const LATER = set(['baad', 'बाद', 'later', 'nantar', 'नंतर', 'skip']);
 // Mid-sentence self-corrections: "240... nahi nahi, 250"
 const CORRECTION = set(['nahi', 'nahin', 'नहीं', 'नही', 'नाही', 'no', 'nope', 'sorry', 'matlab', 'मतलब', 'balki', 'बल्कि', 'actually',
   'wait', 'ruko', 'रुको', 'galat', 'गलत', 'mean']);
@@ -128,13 +149,33 @@ const STOP = set(['ka', 'ki', 'ke', 'ko', 'ne', 'se', 'par', 'pe', 'me', 'mein',
   'karke', 'करके', 'करो', 'कर', 'कीजिए', 'किए', 'किया', 'किये', 'दो', 'दे', 'दीजिए', 'है', 'हैं', 'था', 'थे', 'थी', 'का', 'की', 'के', 'से',
   'पर', 'पे', 'में', 'और', 'भी', 'वो', 'यह', 'ये', 'आज', 'baaki', 'baki', 'बाकी', 'बाक़ी', 'hisaab', 'add', 'credit', 'payment', 'paid']);
 
-const ITEM_BY_KEY = new Map();
-for (const [id, it] of Object.entries(ITEMS)) for (const w of it.words) ITEM_BY_KEY.set(key(w), id);
+// Item names, including several-word ones ("parle g", "double roti"), matched
+// longest first. The shop's own items are added with setCatalog().
+let PHRASES = [], ITEM_BY_KEY = new Map(), ITEM_FIRST = new Set();
+const BUILT_IN = Object.entries(ITEMS).map(([id, it]) => ({ id, words: it.words }));
+function indexItems(list) {
+  const phrases = [], byKey = new Map(), first = new Set();
+  for (const { id, words } of list) {
+    for (const w of words || []) {
+      const keys = tokenize(w).map(t => t.key).filter(Boolean);
+      if (!keys.length) continue;
+      phrases.push({ id, keys });
+      if (keys.length === 1) byKey.set(keys[0], id);
+      first.add(keys[0]);
+    }
+  }
+  phrases.sort((a, b) => b.keys.length - a.keys.length);
+  PHRASES = phrases; ITEM_BY_KEY = byKey; ITEM_FIRST = first;
+}
+/** Teach the parser the shop's own items: [{ id, name, latin, words }]. */
+export function setCatalog(custom = []) {
+  indexItems(BUILT_IN.concat(custom.map(c => ({ id: c.id, words: (c.words && c.words.length ? c.words : [c.name, c.latin]).filter(Boolean) }))));
+}
 
 const NOT_NAME = (k) => STOP.has(k) || CREDIT.has(k) || PAYMENT.has(k) || GIVE.has(k) || TAKE.has(k) || QUESTION.has(k) ||
   SUMMARY.has(k) || REMIND.has(k) || UNDO.has(k) || CURRENCY.has(k) || UNIT.has(k) || ITEM_BY_KEY.has(k) || YES.has(k) || NO.has(k) ||
   NUM.has(k) || MULT.has(k) || FRAC.has(k) || JOIN.has(k) || SUPER.has(k) || OLDEST.has(k) || CORRECTION.has(k) || CONNECT.has(k) ||
-  FILLER.has(k);
+  FILLER.has(k) || PRAPT.has(k) || UPI_APP.has(k) || PRICE.has(k) || NEWW.has(k) || ITEMW.has(k) || UNIT.has(k);
 
 // ------------------------------------------------------------------ tokenise
 export function tokenize(text) {
@@ -150,8 +191,9 @@ export function tokenize(text) {
 }
 
 function classify(tokens, allowAmbiguous) {
-  const cls = tokens.map(t => {
+  const cls = tokens.map((t, i) => {
     const k = t.key;
+    if (k === PAAV && !(tokens[i + 1] && UNIT.has(tokens[i + 1].key))) return { kind: 'word' };
     if (k === '₹' || CURRENCY.has(k)) return { kind: 'cur' };
     if (/^\d+(\.\d+)?$/.test(t.raw.replace(/\.$/, ''))) return { kind: 'num', v: parseFloat(t.raw), digit: true };
     if (MULT.has(k)) return { kind: 'mult', v: MULT.get(k), weak: k === 'so' };
@@ -171,7 +213,11 @@ function classify(tokens, allowAmbiguous) {
   for (let i = 0; i < cls.length; i++) {
     const c = cls[i];
     if (c.kind === 'num' && c.amb && !allowAmbiguous) {
-      if (!(isNumish(cls[i + 1]) || isNumish(cls[i - 1]) || (cls[i + 1] && cls[i + 1].kind === 'unit'))) cls[i] = { kind: 'word' };
+      // "do Maggi" is two Maggi, but "likh do aata" is "write it: atta"
+      const prev = tokens[i - 1] && tokens[i - 1].key;
+      const beforeItem = tokens[i + 1] && ITEM_FIRST.has(tokens[i + 1].key) &&
+        !(prev && (CREDIT.has(prev) || GIVE.has(prev) || TAKE.has(prev) || PAYMENT.has(prev)));
+      if (!(isNumish(cls[i + 1]) || isNumish(cls[i - 1]) || (cls[i + 1] && cls[i + 1].kind === 'unit') || beforeItem)) cls[i] = { kind: 'word' };
       else c.amb = false;
     }
     if (c.kind === 'mult' && c.weak) {
@@ -320,6 +366,106 @@ function extractNewName(tokens, cls, skip) {
   return null;
 }
 
+// ------------------------------------------------------------------ items
+function findItems(tokens, skip) {
+  const found = [];
+  for (let i = 0; i < tokens.length;) {
+    if (skip.has(i)) { i++; continue; }
+    const ph = PHRASES.find(p => p.keys.every((k, j) => tokens[i + j] && !skip.has(i + j) && tokens[i + j].key === k));
+    if (!ph) { i++; continue; }
+    const last = found[found.length - 1];
+    // "Maggi noodles", "chai patti": one item, not two
+    if (last && last.id === ph.id && last.end === i) last.end = i + ph.keys.length;
+    else found.push({ id: ph.id, start: i, end: i + ph.keys.length });
+    i += ph.keys.length;
+  }
+  return found;
+}
+
+const prettyName = toks => {
+  const raw = toks.map(t => t.raw).join(' ');
+  const name = isDevanagari(raw) ? raw : raw.replace(/(^|\s)(\S)/g, (m, s, c) => s + c.toUpperCase());
+  return { name, latin: isDevanagari(raw) ? displayLatin(raw) : name };
+};
+const itemWord = (t, c) => c.kind === 'word' && !NOT_NAME(t.key) && t.key.length > 1;
+
+/** A run of unknown words that could be an item name ("Hide and Seek"). */
+function nameRun(tokens, cls, from, step, taken) {
+  const run = [];
+  for (let i = from; i >= 0 && i < tokens.length && run.length < 4; i += step) {
+    const t = tokens[i];
+    if (taken.has(i)) break;
+    if (itemWord(t, cls[i])) { run.push(i); continue; }
+    const glue = (JOIN.has(t.key) || CONNECT.has(t.key)) && run.length && tokens[i + step] && !taken.has(i + step) && itemWord(tokens[i + step], cls[i + step]);
+    if (glue) { run.push(i); continue; }
+    break;
+  }
+  return step < 0 ? run.reverse() : run;
+}
+
+/** Items the shop hasn't taught yet, said with a unit: "2 packet Hide and Seek". */
+function unknownItems(tokens, cls, groups, taken, customerKnown) {
+  const out = [];
+  for (const g of groups) {
+    if (!g.unit) continue;
+    let run = nameRun(tokens, cls, g.end + 1, 1, taken);
+    if (!run.length && customerKnown) run = nameRun(tokens, cls, g.start - 1, -1, taken);
+    if (!run.length) continue;
+    run.forEach(i => taken.add(i));
+    out.push({ newItem: prettyName(run.map(i => tokens[i])), start: run[0], end: run[run.length - 1] + 1 });
+  }
+  return out;
+}
+
+/** Tie quantities ("4 packet", "do kilo", "6") and "50 ka" to each item. */
+function itemLines(tokens, cls, groups, found) {
+  const used = new Set();
+  const unitAt = i => (tokens[i] ? UNIT_CANON.get(tokens[i].key) || null : null);
+  const isCur = i => tokens[i] && (tokens[i].key === '₹' || CURRENCY.has(tokens[i].key));
+  const isGen = i => tokens[i] && GENITIVE.has(tokens[i].key);
+  const worthBefore = (g, s) => !g.unit && ((g.end === s - 1 && isGen(g.end)) || (g.end === s - 2 && isCur(g.end) && isGen(g.end + 1)));
+  const worthAfter = (g, e) => !g.unit && g.start === e && (isGen(g.end) || (isCur(g.end) && isGen(g.end + 1)));
+  const lines = [];
+  for (const f of found) {
+    const line = { ...(f.id ? { id: f.id } : { newItem: f.newItem }), qty: null, unit: null, worth: null, start: f.start };
+    const free = groups.filter(g => !used.has(g));
+    let g = free.find(x => worthBefore(x, f.start)) || free.find(x => worthAfter(x, f.end));
+    if (g) { line.worth = g.value; used.add(g); lines.push(line); continue; }
+    g = free.find(x => (x.unit ? x.end + 1 === f.start : x.end === f.start && !x.currency && x.value <= 50))
+      || free.find(x => x.start === f.end && (x.unit || (!x.currency && x.value <= 20)));
+    if (g) { line.qty = g.value; line.unit = g.unit ? unitAt(g.end) : null; used.add(g); }
+    lines.push(line);
+  }
+  return { lines: lines.sort((a, b) => a.start - b.start).map(({ start, ...l }) => l), used };
+}
+
+/** "पारले जी का भाव 10 रुपये", "आधा किलो चीनी 25 रुपये", "नया सामान पोहा 50 रुपये किलो" */
+function priceSetting(tokens, cls, groups, found, taken) {
+  if (!groups.length) return null;
+  const unitAt = i => (tokens[i] ? UNIT_CANON.get(tokens[i].key) || null : null);
+  const cur = groups.filter(g => g.currency && !g.unit);
+  const plain = groups.filter(g => !g.unit);
+  const pg = (cur.length ? cur : plain.length ? plain : groups).reduce((a, b) => (b.value > a.value ? b : a));
+  const qg = groups.find(g => g !== pg && g.unit);
+  let unit = qg ? unitAt(qg.end) : null;
+  if (!unit) {
+    let j = pg.end;
+    if (tokens[j] && (tokens[j].key === '₹' || CURRENCY.has(tokens[j].key))) j++;
+    unit = unitAt(j) || (pg.unit ? unitAt(pg.end) : null);
+  }
+  const item = found.length ? { id: found[0].id } : null;
+  let newItem = null;
+  if (!item) {
+    for (let i = 0; i < tokens.length && !newItem; i++) {
+      if (taken.has(i) || !itemWord(tokens[i], cls[i])) continue;
+      const run = nameRun(tokens, cls, i, 1, taken);
+      if (run.length) newItem = prettyName(run.map(x => tokens[x]));
+    }
+  }
+  if (!item && !newItem) return null;
+  return { ...(item || { newItem }), price: pg.value, qty: qg ? qg.value : null, unit };
+}
+
 // ------------------------------------------------------------------ main parse
 /** Parse one plain command: no corrections, one entry. */
 function parseSimple(text, customers) {
@@ -330,21 +476,25 @@ function parseSimple(text, customers) {
   const count = s => keys.filter(k => s.has(k)).length;
 
   const groups = numberGroups(tokens, cls);
-  const amountGroup = pickAmount(groups);
-  const amount = amountGroup ? amountGroup.value : null;
   const numIdx = new Set();
   groups.forEach(g => { for (let i = g.start; i < g.end; i++) numIdx.add(i); });
 
   // customer: match against tokens that aren't part of a number
   const nameTokens = tokens.map((t, i) => (numIdx.has(i) ? { raw: '', key: '' } : t));
   const match = matchCustomers(nameTokens, customers);
-  const newName = match.candidates.length ? null : extractNewName(tokens, cls, numIdx);
 
-  const items = [];
-  keys.forEach((k, i) => {
-    const id = ITEM_BY_KEY.get(k);
-    if (id && !items.includes(id) && !(match.used && match.used.has(i))) items.push(id);
-  });
+  // items: known names first, then unknown names said with a unit
+  const taken = new Set([...numIdx, ...(match.used || [])]);
+  const known = findItems(tokens, taken);
+  known.forEach(f => { for (let i = f.start; i < f.end; i++) taken.add(i); });
+  const priceWords = has(PRICE) || (has(NEWW) && has(ITEMW));
+  const fresh = priceWords ? [] : unknownItems(tokens, cls, groups, taken, !!(match.best || match.candidates.length > 1));
+  const { lines, used: qtyGroups } = itemLines(tokens, cls, groups, known.concat(fresh));
+  const items = [...new Set(known.map(f => f.id))];
+
+  const amountGroup = pickAmount(groups.filter(g => !qtyGroups.has(g)));
+  const amount = amountGroup ? amountGroup.value : null;
+  const newName = match.candidates.length ? null : extractNewName(tokens, cls, taken);
 
   // intent
   let credit = 3 * count(CREDIT), payment = 3 * count(PAYMENT);
@@ -360,9 +510,15 @@ function parseSimple(text, customers) {
   const summary = has(SUMMARY);
   const customer = match.best;
 
-  let intent = 'unknown', explicit = false, mode;
+  let intent = 'unknown', explicit = false, mode, price = null;
+  const noPerson = !customer && match.candidates.length < 2;
   if (undo) { intent = 'undo'; explicit = true; }
   else if (remind && amount === null) { intent = 'send_reminders'; explicit = true; }
+  else if (priceWords && noPerson && (price = priceSetting(tokens, cls, groups, known, taken))) { intent = 'set_price'; explicit = true; }
+  else if (has(PRICE) && noPerson && !groups.length && known.length) { intent = 'ask_price'; explicit = true; price = { id: known[0].id }; }
+  else if (amount !== null && !customer && match.candidates.length < 2 && (has(PRAPT) || (has(UPI_APP) && has(PAYMENT)))) {
+    intent = 'upi_received'; explicit = true;
+  }
   else if (amount === null && has(SUPER) && !customer && match.candidates.length < 2) {
     intent = 'top_due'; explicit = true; mode = has(OLDEST) ? 'oldest' : 'most';
   }
@@ -371,7 +527,8 @@ function parseSimple(text, customers) {
     else if (newName && !summary) intent = 'check_balance';
     else intent = 'daily_summary';
     explicit = true;
-  } else if (credit > 0 || payment > 0 || amount !== null) {
+  } else if (credit > 0 || payment > 0 || amount !== null || lines.length) {
+    // Items handed to a customer with no verb ("Sunita ko 4 Parle G") are credit.
     intent = payment > credit ? 'add_payment' : 'add_credit';
     explicit = credit > 0 || payment > 0;
   } else if (customer || match.candidates.length > 1) {
@@ -390,14 +547,16 @@ function parseSimple(text, customers) {
     amount,
     customer: customer || null,
     candidates: customer ? [] : match.candidates,
-    newName: customer || match.candidates.length || intent === 'top_due' ? null : newName,
+    newName: customer || match.candidates.length || ['top_due', 'upi_received', 'set_price', 'ask_price'].includes(intent) ? null : newName,
     items,
+    lines,
     confidence: Math.min(1, Math.round(confidence * 100) / 100),
     explicit,
     fixes: [],
     transcript: String(text || '').trim()
   };
   if (mode) out.mode = mode;
+  if (price) out.price = price;
   // With no verb, "Vikas ne 300" leans to payment and "Fatima ka 80" to credit.
   // Used only inside a multi-entry sentence, where the clause is short.
   if (has(AGENT)) out.hint = 'add_payment';
@@ -430,11 +589,12 @@ function parseCorrected(text, customers) {
   const A = parseCorrected(join(tokens.slice(0, start)), customers);
   const B = parseSimple(join(tokens.slice(end + 1)), customers);
   const bEntry = B.explicit && ENTRY.has(B.intent);
-  if (!(B.amount !== null || hasPerson(B) || bEntry || B.items.length)) return parseSimple(text, customers);
+  if (!(B.amount !== null || hasPerson(B) || bEntry || B.lines.length)) return parseSimple(text, customers);
 
   const amount = B.amount !== null ? B.amount : A.amount;
   const who = hasPerson(B) ? B : A;
   const items = B.items.length ? B.items : A.items;
+  const lines = B.lines.length ? B.lines : A.lines;
   const pick = [B, A].find(x => x.explicit);
   let intent = pick ? pick.intent : amount !== null ? 'add_credit' : B.intent !== 'unknown' ? B.intent : A.intent;
   if (amount !== null && !ENTRY.has(intent) && intent !== 'undo') intent = A.explicit && ENTRY.has(A.intent) ? A.intent : 'add_credit';
@@ -453,6 +613,7 @@ function parseCorrected(text, customers) {
     candidates: who.candidates,
     newName: who.newName,
     items,
+    lines,
     confidence: Math.min(1, Math.round(confidence * 100) / 100),
     explicit: !!pick,
     fixes,
@@ -496,7 +657,7 @@ function splitEntries(text, customers) {
   for (const g of groups) {
     const body = g[0] && CONNECT.has(g[0].key) ? g.slice(1) : g;
     const p = parseCorrected(body.map(t => t.raw).join(' '), customers);
-    if (!ENTRY.has(p.intent) || p.amount === null || !hasPerson(p)) return null;
+    if (!ENTRY.has(p.intent) || (p.amount === null && !p.lines.length) || !hasPerson(p)) return null;
     // A clause with no verb: "aur Vikas ne 300" is paid, "aur Fatima ka 80" is
     // credit, and anything else carries on the verb of the clause before it.
     if (!p.explicit) p.intent = p.hint || (entries.length ? entries[entries.length - 1].intent : p.intent);
@@ -514,7 +675,7 @@ export function parseCommand(text, customers) {
   if (entries) {
     return {
       intent: 'multi', entries,
-      amount: null, customer: null, candidates: [], newName: null, items: [], fixes: [],
+      amount: null, customer: null, candidates: [], newName: null, items: [], lines: [], fixes: [],
       confidence: Math.min(...entries.map(e => e.confidence)),
       explicit: true,
       transcript: String(text || '').trim()
@@ -525,11 +686,11 @@ export function parseCommand(text, customers) {
 
 /** Pick the best parse among recogniser alternatives (N-best list). */
 export function parseBest(alternatives, customers) {
-  const rank = { multi: 4, add_credit: 3, add_payment: 3, check_balance: 2, daily_summary: 2, top_due: 2, send_reminders: 2, undo: 2, unknown: 0 };
+  const rank = { multi: 4, upi_received: 3, set_price: 2, ask_price: 2, add_credit: 3, add_payment: 3, check_balance: 2, daily_summary: 2, top_due: 2, send_reminders: 2, undo: 2, unknown: 0 };
   let best = null, bestScore = -1;
   alternatives.filter(Boolean).forEach((t, i) => {
     const p = parseCommand(t, customers);
-    const complete = (p.intent === 'add_credit' || p.intent === 'add_payment') ? (p.amount !== null) + !!(p.customer || p.newName)
+    const complete = (p.intent === 'add_credit' || p.intent === 'add_payment') ? (p.amount !== null || p.lines.length > 0) + !!(p.customer || p.newName)
       : p.intent === 'multi' ? 2 * p.entries.length : 0;
     const score = rank[p.intent] + complete * 0.5 + p.confidence - i * 0.05;
     if (score > bestScore) { best = p; bestScore = score; }
@@ -551,6 +712,11 @@ export function parseAmount(text) {
   const tokens = tokenize(text);
   const g = pickAmount(numberGroups(tokens, classify(tokens, true)));
   return g ? g.value : null;
+}
+
+/** "baad mein" / "later" when asked whose payment it was. */
+export function parseLater(text) {
+  return tokenize(text).some(t => LATER.has(t.key));
 }
 
 /** Choice among numbered options: "do" -> 1, "pehla" -> 0, or a name that fits one option. */
@@ -585,3 +751,5 @@ export function parseName(text, customers) {
 }
 
 export { translit, key };
+
+setCatalog();

@@ -132,3 +132,4 @@ export function chime(kind = 'ok') {
 }
 
 export function vibrate(ms = 30) { try { navigator.vibrate && navigator.vibrate(ms); } catch (e) { /* ignore */ } }
+export const isSpeaking = () => canSpeak() && !!(speechSynthesis.speaking || speechSynthesis.pending);

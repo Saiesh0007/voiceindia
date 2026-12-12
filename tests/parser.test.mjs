@@ -1,7 +1,9 @@
 // Run: node --test tests/
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { parseCommand, parseBest, parseYesNo, parseAmount, parseChoice, parseName, HINDI_COUNT } from '../app/js/parser.js';
+import { parseCommand, parseBest, parseYesNo, parseAmount, parseChoice, parseName, parseLater, setCatalog, HINDI_COUNT } from '../app/js/parser.js';
+import { buildCatalog, priceLines, unitPrice } from '../app/js/pricing.js';
+import { matchPayment } from '../app/js/match.js';
 import { translit, displayLatin, key } from '../app/js/translit.js';
 import { CUSTOMERS, seedState } from '../app/js/data.js';
 
@@ -246,4 +248,133 @@ test('asking the ledger: who owes the most, oldest due', () => {
 test('N-best prefers the alternative that heard every entry', () => {
   const r = parseBest(['Sunita ka 240 aur', 'Sunita ka 240 aur Asha tai ka 300'], C);
   assert.equal(r.intent, 'multi');
+});
+
+// ------------------------------------------------------------------ items, quantities and prices
+
+const bill = (text, custom = []) => {
+  setCatalog(custom);
+  const r = p(text);
+  const b = priceLines(r.lines, buildCatalog(custom, {}));
+  setCatalog();
+  return { r, b, lines: r.lines.map(l => [l.id || l.newItem.latin, l.qty, l.unit, l.worth]) };
+};
+
+test('items with quantities add up to the amount', () => {
+  let x = bill('Sunita ko 4 packet Parle G aur 2 Maggi');
+  assert.equal(x.r.intent, 'add_credit');
+  assert.equal(x.r.amount, null, 'no amount was said');
+  assert.deepEqual(x.lines, [['parleg', 4, 'packet', null], ['noodles', 2, null, null]]);
+  assert.equal(x.b.total, 70);
+  x = bill('सुनीता दीदी को 4 पैकेट पारले जी और 2 मैगी');
+  assert.equal(x.b.total, 70);
+  assert.equal(bill('Sunita didi Parle G 4 packet').b.total, 40);
+  assert.equal(bill('सुनीता को दो किलो चावल और आधा किलो चीनी').b.total, 143);
+  assert.equal(bill('Vikas ko ek darjan ande').b.total, 84);
+  assert.equal(bill('Vikas ko 6 ande').b.total, 42);
+  assert.equal(bill('Asha tai ko 250 gram dal').b.total, 37.5);
+  assert.equal(bill('सुनीता को पाव किलो दाल').b.total, 37.5);
+  assert.equal(bill('Sunita ko 1 litre doodh').b.total, 68);
+  assert.equal(bill('Fatima ko 50 ka Parle G').b.total, 50);
+  assert.equal(bill('Sunita ko do Maggi aur ek Parle G biscuit').b.total, 40);
+});
+
+test('a spoken amount still wins, and old sentences are unchanged', () => {
+  const x = bill('Mohan ji do kilo chawal 120 rupaye');
+  assert.equal(x.r.amount, 120);
+  assert.deepEqual(x.lines, [['rice', 2, 'kg', null]]);
+  const y = bill('Sunita ka 240 udhaar likh do aata aur tel');
+  assert.equal(y.r.amount, 240);
+  assert.deepEqual(y.lines, [['atta', null, null, null], ['oil', null, null, null]], '"likh do" is not two of anything');
+  assert.equal(y.b.complete, false, 'loose items with no quantity are not guessed');
+  assert.equal(bill('सुनीता को 2 पाव').lines[0][0], 'bread', 'पाव alone is bread');
+});
+
+test('items the shop has not taught yet, and taught ones', () => {
+  let x = bill('Sunita ko 2 packet Bourbon');
+  assert.deepEqual(x.lines, [['Bourbon', 2, 'packet', null]]);
+  assert.equal(x.b.complete, false);
+  assert.equal(x.r.customer.latin, 'Sunita didi');
+  const taught = [{ id: 'i1', name: 'Hide and Seek', latin: 'Hide and Seek', unit: 'packet', price: 30 }];
+  x = bill('Sunita ko 2 packet Hide and Seek', taught);
+  assert.deepEqual(x.lines, [['i1', 2, 'packet', null]]);
+  assert.equal(x.b.total, 60);
+});
+
+test('several entries with items', () => {
+  const r = p('Sunita ko 4 Parle G aur Vikas ko 2 Maggi');
+  assert.equal(r.intent, 'multi');
+  assert.deepEqual(r.entries.map(e => [e.customer.latin, e.lines.map(l => [l.id, l.qty])]), [['Sunita didi', [['parleg', 4]]], ['Vikas', [['noodles', 2]]]]);
+});
+
+test('setting and asking prices by voice', () => {
+  let r = p('पारले जी का भाव 12 रुपये');
+  assert.equal(r.intent, 'set_price');
+  assert.deepEqual(r.price, { id: 'parleg', price: 12, qty: null, unit: null });
+  r = p('doodh ka bhav 68 rupaye litre');
+  assert.deepEqual(r.price, { id: 'milk', price: 68, qty: null, unit: 'l' });
+  const cat = buildCatalog();
+  assert.equal(unitPrice(cat.milk, 68, null, 'l'), 34, 'a litre is two 500 ml packets');
+  r = p('aadha kilo cheeni ka bhav 25 rupaye');
+  assert.equal(unitPrice(cat.sugar, r.price.price, r.price.qty, r.price.unit), 50);
+  r = p('नया सामान पोहा 50 रुपये किलो');
+  assert.equal(r.intent, 'set_price');
+  assert.deepEqual(r.price, { newItem: { name: 'पोहा', latin: 'Poha' }, price: 50, qty: null, unit: 'kg' });
+  assert.equal(p('Bourbon ka rate 30 rupaye packet').price.newItem.latin, 'Bourbon');
+  assert.equal(p('Parle G ka rate kya hai').intent, 'ask_price');
+  assert.equal(p('Sunita ka kitna baaki hai').intent, 'check_balance');
+});
+
+test('shop prices override the defaults', () => {
+  const cat = buildCatalog([], { parleg: 12 });
+  assert.equal(priceLines([{ id: 'parleg', qty: 4, unit: null, worth: null }], cat).total, 48);
+});
+
+// ------------------------------------------------------------------ UPI soundbox
+
+test('soundbox announcements', () => {
+  for (const t of ['Paytm पर ₹500 प्राप्त हुए', 'पेटीएम पर पाँच सौ रुपये प्राप्त हुए', 'Received rupees 500 on PhonePe', 'PhonePe पर 500 रुपये प्राप्त हुए', '₹500 प्राप्त हुए']) {
+    const r = p(t);
+    assert.equal(r.intent, 'upi_received', t);
+    assert.equal(r.amount, 500, t);
+    assert.equal(r.newName, null, t);
+  }
+  assert.equal(p('BharatPe पर ₹1,140 प्राप्त हुए').amount, 1140);
+  expectEntry('Sunita ne 500 Paytm pe diye', { intent: 'add_payment', amount: 500, who: 'Sunita didi' });
+  assert.equal(parseLater('बाद में'), true);
+  assert.equal(parseLater('रमेश'), false);
+});
+
+test('matching a UPI payment to a customer', () => {
+  const now = Date.UTC(2026, 11, 13, 10);
+  const MIN = 60000;
+  const base = [
+    { id: 'sunita', bal: 900 }, { id: 'vikas', bal: 800 }, { id: 'ramesh', bal: 800 }, { id: 'asha', bal: 420 }, { id: 'paid', bal: 0 }
+  ];
+  const ppl = patch => base.map(x => ({ remind: null, askedAt: null, lastEntryAt: null, ...x, ...(patch[x.id] || {}) }));
+  // a reminder for exactly this amount wins
+  let m = matchPayment(900, ppl({ sunita: { remind: { at: now - 10 * MIN, amount: 900 } } }), now);
+  assert.equal(m.pick, 'sunita');
+  // one person owes exactly this
+  assert.equal(matchPayment(420, ppl({}), now).pick, 'asha');
+  // two people owe ₹800 and nothing else separates them: ask
+  m = matchPayment(800, ppl({}), now);
+  assert.equal(m.pick, null);
+  assert.deepEqual(m.options.sort(), ['ramesh', 'vikas']);
+  // one of them was just at the counter, but that alone is not enough: still ask, Vikas first
+  m = matchPayment(800, ppl({ vikas: { lastEntryAt: now - 2 * MIN } }), now);
+  assert.equal(m.pick, null);
+  assert.equal(m.options[0], 'vikas');
+  // the shopkeeper just asked for Vikas's balance: that settles it
+  m = matchPayment(800, ppl({ vikas: { askedAt: now - 3 * MIN } }), now);
+  assert.equal(m.pick, 'vikas');
+  // an old reminder or an old visit counts for nothing
+  m = matchPayment(800, ppl({ vikas: { remind: { at: now - 5 * 24 * 60 * MIN, amount: 800 }, lastEntryAt: now - 60 * MIN } }), now);
+  assert.equal(m.pick, null);
+  // nobody fits: closest dues offered, nothing picked
+  m = matchPayment(500, ppl({}), now);
+  assert.equal(m.pick, null);
+  assert.equal(m.unknown, true);
+  assert.equal(m.options[0], 'asha');
+  assert.ok(!m.options.includes('paid'));
 });

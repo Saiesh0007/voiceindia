@@ -3,8 +3,11 @@
 
 import * as S from './store.js';
 import { t, LANGS, money, dateLabel } from './i18n.js';
-import { parseBest, parseYesNo, parseAmount, parseChoice, parseName } from './parser.js';
+import { parseBest, parseYesNo, parseAmount, parseChoice, parseName, parseLater, setCatalog } from './parser.js';
+import { priceLines, unitPrice } from './pricing.js';
+import { matchPayment } from './match.js';
 import * as V from './voice.js';
+import * as R from './recorder.js';
 
 const $ = sel => document.querySelector(sel);
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -18,6 +21,23 @@ const firstWord = c => nm(c).split(/\s+/)[0];
 const ui = { view: 'home', cid: null, flash: null, remind: { picked: null, queue: null, idx: 0 } };
 const flow = { pending: null, failures: 0, token: 0, sheet: null };
 const BIG = 5000;
+const counter = { on: false, lastAuto: null, lastHeard: null, wake: null };
+const recent = { asked: {} }; // customer id -> when their balance was last asked
+
+// ---------------------------------------------------------------- items
+const cat = () => S.catalog();
+const syncCatalog = () => setCatalog(S.get().items);
+const itemName = id => { const it = cat()[id]; return it ? it.name[lang()] || it.name.hi : id; };
+const unitName = u => (u && L.unit[u]) || u || '';
+const fmtQty = q => String(Math.round(q * 100) / 100);
+const newItemName = n => (lang() === 'en' ? n.latin : n.name);
+function lineText(l) {
+  const name = l.id ? itemName(l.id) : l.newItem ? newItemName(l.newItem) : '';
+  if (l.worth) return L.worthText(l.worth, name);
+  if (l.qty === null || l.qty === undefined) return name;
+  return L.lineText(fmtQty(l.qty), l.unit ? unitName(l.unit) : '', name);
+}
+const entryItems = e => (e.lines && e.lines.length ? e.lines.map(lineText) : e.items.map(itemName));
 
 // ---------------------------------------------------------------- icons
 const P = {
@@ -34,7 +54,9 @@ const P = {
   send: '<path d="M4 12 20 4l-6 16-3-7z"/>',
   alert: '<path d="M12 4 2.5 20h19z"/><path d="M12 10v4M12 17h.01"/>',
   lock: '<rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>',
-  stop: '<rect x="7" y="7" width="10" height="10" rx="2"/>'
+  stop: '<rect x="7" y="7" width="10" height="10" rx="2"/>',
+  speaker: '<path d="M4 9h4l5-4v14l-5-4H4z"/><path d="M16.5 9.5a3.5 3.5 0 0 1 0 5M19 7a7 7 0 0 1 0 10"/>',
+  play: '<path d="M7 5v14l12-7z"/>'
 };
 const icon = (n, size = 24, sw = 2) =>
   `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="${sw}" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${P[n]}</svg>`;
@@ -122,10 +144,13 @@ function viewHome() {
   return `<header class="top">
       <div class="brand"><span class="logo">${icon('mic', 24, 2.2)}</span><div><h1>${esc(lang() === 'en' ? s.shop.latin || s.shop.name : s.shop.name)}</h1><p>${esc(L.appName)}</p></div></div>
       <div class="top-actions">
+        <button class="icon-btn ${counter.on ? 'on' : ''}" data-act="counter" aria-pressed="${counter.on}" aria-label="${esc(L.counter)}">${icon('speaker', 22)}</button>
         <button class="icon-btn" data-act="reminders" aria-label="${esc(L.remindersTitle)}">${icon('bell')}${anyToRemind ? '<span class="dot"></span>' : ''}</button>
         <button class="icon-btn" data-act="settings" aria-label="${esc(L.settings)}">${icon('gear', 22)}</button>
       </div>
     </header>
+    ${counter.on ? `<button class="counter-bar" data-act="counter"><span class="rec"></span><span class="txt"><b>${esc(L.counter)}</b><span id="counter-text">${esc(L.counterHint)}…</span></span>${icon('stop', 22)}</button>` : ''}
+    ${s.unmatched.length ? `<button class="unmatched-card" data-act="unmatched">${icon('alert', 20)}<span>${esc(L.unmatchedLine(s.unmatched.length, money(s.unmatched.reduce((a, u) => a + u.amount, 0))))}</span></button>` : ''}
     <section class="tiles" aria-label="${esc(L.today)}">
       <div class="tile udhaar" data-tile="credit"><span class="label">${icon('up', 18, 2.4)}${esc(L.todayCredit)}</span><strong class="num">${money(tt.credit)}</strong></div>
       <div class="tile jama" data-tile="paid"><span class="label">${icon('down', 18, 2.4)}${esc(L.todayPaid)}</span><strong class="num">${money(tt.paid)}</strong></div>
@@ -154,12 +179,12 @@ function viewCustomer() {
   const rows = list.map(e => {
     const after = run;
     run -= e.type === 'credit' ? e.amount : -e.amount;
-    const items = e.items.map(L.item).join(', ');
+    const items = entryItems(e).join(', ');
     const title = (e.type === 'credit' ? L.credit : L.payment) + (items ? ' · ' + items : '');
     const via = L.via[e.via] || '';
     return `<li><button class="entry" data-act="edit" data-id="${e.id}" data-flash="e-${e.id}">
       <span class="dir ${e.type}">${icon(e.type === 'credit' ? 'up' : 'down', 20, 2.4)}</span>
-      <span class="info"><span class="title">${esc(title)}</span><span class="meta">${esc(dateLabel(e.at, lang()))}${via ? ' · ' + esc(via) : ''}</span></span>
+      <span class="info"><span class="title">${esc(title)}</span><span class="meta">${esc(dateLabel(e.at, lang()))}${via ? ' · ' + esc(via) : ''}${e.consent ? ` · <span class="consent-tag">${icon('mic', 13, 2.4)}${esc(L.consentTag)}</span>` : ''}</span></span>
       <span class="right"><span class="amt num ${e.type}">${e.type === 'credit' ? '+' : '−'}${money(e.amount)}</span><span class="after num">${esc(L.balance)} ${money(after)}</span></span>
     </button></li>`;
   }).join('');
@@ -232,7 +257,7 @@ function openWhatsApp(c) {
   const text = reminderText(c, S.balance(c.id));
   const phone = (c.phone || '').replace(/\D/g, '');
   window.open(`https://wa.me/${phone}?text=${encodeURIComponent(text)}`, '_blank', 'noopener');
-  S.markReminded(c.id);
+  S.markReminded(c.id, S.balance(c.id));
 }
 
 // ---------------------------------------------------------------- listening overlay
@@ -359,6 +384,7 @@ const toPending = (p, via) => ({
   items: p.items,
   transcript: p.transcript,
   fixes: p.fixes || [],
+  lines: (p.lines || []).map(l => ({ ...l })),
   via
 });
 
@@ -375,6 +401,9 @@ function handleParsed(p, via) {
       flow.batch = { list: p.entries.map(e => ({ ...toPending(e, via), inBatch: true })), transcript: p.transcript, via };
       return resolveBatch();
     case 'top_due': flow.failures = 0; return showTop(p.mode);
+    case 'upi_received': flow.failures = 0; return handleUpi(p);
+    case 'set_price': flow.failures = 0; return askSetPrice(p.price);
+    case 'ask_price': flow.failures = 0; return sayPrice(p.price.id);
     case 'check_balance':
       flow.failures = 0;
       if (p.customer) return showBalance(p.customer);
@@ -403,11 +432,311 @@ function proceed() {
   if (!p) return;
   if (p.inBatch) return resolveBatch();
   if (!p.cid && !p.newName) return p.candidates && p.candidates.length > 1 ? askChoice() : askName();
+  const ask = itemToAsk(p);
+  if (ask) return askItemPrice(ask);
+  refreshBill(p);
   if (p.amount === null || p.amount === undefined) return askAmount();
   return showConfirm();
 }
 
+// ---- items in an entry: price them, learn new ones
+/** Work out the bill; with no amount said, the bill is the amount. */
+function refreshBill(p) {
+  if (!p.lines || !p.lines.length) { p.bill = null; return; }
+  p.bill = priceLines(p.lines, cat());
+  if ((p.amount === null || p.amount === undefined || p.fromBill) && p.bill.complete && p.bill.total > 0) { p.amount = p.bill.total; p.fromBill = true; }
+}
+/** An item the shop hasn't taught yet: ask its price, or learn it from the amount said. */
+function itemToAsk(p) {
+  const unknown = (p.lines || []).filter(l => !l.id && l.newItem && !l.skip);
+  if (!unknown.length) return null;
+  if (p.amount !== null && p.amount !== undefined && !p.fromBill) {
+    // "Sunita ko 2 packet Bourbon, 60 rupaye": Bourbon is ₹30 a packet
+    if (unknown.length === 1 && p.lines.length === 1 && unknown[0].qty) learnItem(unknown[0], p.amount / unknown[0].qty, p);
+    return null;
+  }
+  return unknown[0];
+}
+function learnItem(line, price, p) {
+  price = Math.round(price * 100) / 100;
+  const unit = line.unit || 'piece';
+  const it = S.addItem({ name: line.newItem.name, latin: line.newItem.latin, unit, price });
+  syncCatalog();
+  const msg = L.priceSaved(newItemName(line.newItem), price, unitName(unit));
+  line.id = it.id; delete line.newItem;
+  if (p && p.items && !p.items.includes(it.id)) p.items.push(it.id);
+  toast(msg);
+}
+function askItemPrice(line) {
+  const p = flow.pending;
+  const name = newItemName(line.newItem);
+  const u = unitName(line.unit || 'piece');
+  openSheet(`<h2>${esc(L.askItemPrice(name))}</h2>
+    <p class="sub">${esc(L.perUnit(u))} · <span class="badge">${esc(L.newItem)}</span></p>
+    ${earHTML(L.perUnit(u))}
+    <label class="field"><span class="sr-only">${esc(L.amount)}</span>
+      <input class="input amount-in num" id="ip" inputmode="decimal" placeholder="₹0" autocomplete="off"></label>
+    <div class="actions"><button class="btn secondary" data-act="ip-skip">${esc(L.skip)}</button><button class="btn primary" data-act="ip-go">${esc(L.go)}</button></div>`, 'itemprice');
+  flow.itemLine = line;
+  const retry = { n: 0 };
+  const handler = (alts) => {
+    for (const a of alts) { const v = parseAmount(a); if (v) { learnItem(line, v, p); return proceed(); } }
+    if (parseYesNo(alts[0]) === 'no' || parseLater(alts[0])) { line.skip = true; return proceed(); }
+    if (++retry.n < 2) sayThenListen(L.askItemPriceSay(name, u), handler, L.perUnit(u));
+  };
+  sayThenListen(L.askItemPriceSay(name, u), handler, L.perUnit(u));
+}
+function billHTML(p) {
+  const b = p.bill;
+  if (!b || !b.lines.some(l => l.total !== null)) return '';
+  const rows = b.lines.map(l => `<div class="bill-row"><span>${esc(lineText(l))}${l.price && !l.worth && l.total !== null ? ` <small>× ${money(l.price)}</small>` : ''}</span><span class="num">${l.total !== null ? money(l.total) : '—'}</span></div>`).join('');
+  const total = b.complete ? `<div class="bill-row total"><span>${esc(L.billTotal)}</span><span class="num">${money(b.total)}</span></div>` : '';
+  const diff = b.complete && !p.fromBill && b.total !== p.amount
+    ? `<p class="bill-diff">${esc(L.billDiff(b.total))} <button class="link-btn" data-act="use-bill">${esc(L.useBill(b.total))}</button></p>` : '';
+  return `<div class="bill">${rows}${total}</div>${diff}`;
+}
+const itemsSaid = p => (p.bill && p.bill.lines.length ? p.bill.lines.map(lineText) : (p.items || []).map(itemName));
+const linesToSave = p => (p.bill ? p.bill.lines.map(({ id, newItem, qty, unit, worth, price, total }) => ({ id: id || null, ...(newItem ? { newItem } : {}), qty, unit, worth, price, total })) : null);
+
+// ---- prices by voice
+function askSetPrice(pr) {
+  const c = cat();
+  const item = pr.id ? c[pr.id] : null;
+  let unit, per, name;
+  if (item) {
+    unit = item.unit || pr.unit || 'piece';
+    per = (pr.unit || pr.qty) && item.unit ? unitPrice(item, pr.price, pr.qty, pr.unit) : pr.price;
+    if (per === null) per = pr.price;
+    name = itemName(pr.id);
+  } else {
+    unit = pr.unit || 'piece';
+    per = pr.qty ? Math.round(pr.price / pr.qty * 100) / 100 : pr.price;
+    name = newItemName(pr.newItem);
+  }
+  flow.pending = { purpose: 'price', id: pr.id || null, newItem: pr.newItem || null, unit, per, name, via: 'voice' };
+  showPriceConfirm();
+}
+function showPriceConfirm() {
+  const p = flow.pending;
+  openSheet(`<div class="confirm credit">
+      <p class="eyebrow">${esc(L.priceList)}</p>
+      <div class="who"><div><div class="n">${esc(p.name)}</div>${p.id ? '' : `<span class="badge">${esc(L.newItem)}</span>`}</div></div>
+      <div class="amount"><strong class="num">${money(p.per)}</strong><span class="pill payment">${esc(L.perUnit(unitName(p.unit)))}</span></div>
+      ${earHTML(L.sayYesNo)}
+      <div class="actions"><button class="btn secondary" data-act="confirm-no">${icon('close', 24, 2.4)}${esc(L.no)}</button>
+        <button class="btn success" data-act="price-yes">${icon('check', 26, 2.6)}${esc(L.yes)}</button></div></div>`, 'price');
+  const handler = (alts) => {
+    const yn = parseYesNo(alts[0]) || alts.map(parseYesNo).find(Boolean) || null;
+    const v = parseAmount(alts[0]);
+    if (yn === 'no' && v) { p.per = v; return showPriceConfirm(); }
+    if (yn === 'yes') return savePrice();
+    if (yn === 'no') return confirmNo();
+  };
+  sayThenListen(L.priceAsk(p.name, p.per, unitName(p.unit)), handler, L.sayYesNo);
+}
+function savePrice() {
+  const p = flow.pending;
+  if (!p || p.purpose !== 'price') return;
+  if (p.id) S.setPrice(p.id, p.per);
+  else S.addItem({ name: p.newItem.name, latin: p.newItem.latin, unit: p.unit, price: p.per });
+  syncCatalog();
+  closeSheet();
+  V.chime('ok');
+  const msg = L.priceSaved(p.name, p.per, unitName(p.unit));
+  toast(msg); say(msg);
+}
+function sayPrice(id) {
+  const it = cat()[id];
+  if (!it) return;
+  const name = itemName(id);
+  const msg = it.price === null || it.price === undefined ? L.noPrice(name) : L.priceSay(name, it.price, unitName(it.unit));
+  toast(msg); say(msg);
+}
+function openPriceList() {
+  const items = Object.values(cat()).filter(it => it.unit).sort((a, b) => (b.custom - a.custom));
+  const rows = items.map(it => `<li class="price-row"><span class="info"><span class="name">${esc(it.name[lang()] || it.name.hi)}${it.custom ? ` <span class="badge">${esc(L.newItem)}</span>` : ''}</span>
+      <span class="meta">${esc(L.perUnit(unitName(it.unit)))}</span></span>
+      <input class="input price-in num" data-pid="${esc(it.id)}" inputmode="decimal" value="${it.price === null || it.price === undefined ? '' : esc(it.price)}" placeholder="₹" aria-label="${esc(it.name[lang()] || it.name.hi)}"></li>`).join('');
+  openSheet(`<h2>${esc(L.priceList)}</h2><p class="sub">${esc(L.priceListHint)}</p>
+    <ul class="price-list">${rows}</ul>
+    <div class="actions one"><button class="btn primary full" data-act="pl-save">${esc(L.save)}</button></div>`, 'prices');
+}
+
+// ---- UPI soundbox: who paid?
+function lastEntryAt(cid) { let t = 0; for (const e of S.get().entries) if (e.cid === cid && e.at > t) t = e.at; return t || null; }
+const payers = () => S.get().customers.map(c => ({ id: c.id, bal: S.balance(c.id), remind: S.get().remindAmt[c.id] || null, askedAt: recent.asked[c.id] || null, lastEntryAt: lastEntryAt(c.id) }));
+
+async function handleUpi(p) {
+  const m = matchPayment(p.amount, payers());
+  if (m.pick) return autoPay(m.pick, p.amount, p.transcript);
+  flow.pending = { purpose: 'upi', amount: p.amount, at: Date.now(), transcript: p.transcript, options: m.options, why: m.why, unknown: !!m.unknown, uid: null, via: 'voice' };
+  askPayer();
+}
+async function autoPay(cid, amount, transcript) {
+  const c = S.customer(cid);
+  const e = S.addEntry({ cid, type: 'payment', amount, items: [], via: 'upi', transcript });
+  counter.lastAuto = { id: e.id, at: Date.now() };
+  V.chime('ok'); V.vibrate(35);
+  const bal = S.balance(cid);
+  if (!counter.on) { ui.view = 'customer'; ui.cid = cid; ui.flash = 'e-' + e.id; } else { ui.view = 'home'; ui.flash = 'c-' + cid; }
+  render();
+  const msg = L.upiAuto(nm(c), amount, bal);
+  toast(msg, 'ok', { undo: e.id });
+  await say(msg);
+}
+function askPayer() {
+  const p = flow.pending;
+  const opts = p.options.map(id => S.customer(id)).filter(Boolean);
+  const rows = opts.map((c, i) => {
+    const why = (p.why[c.id] || []).map(w => L.why[w]).filter(Boolean);
+    return `<button class="option" data-act="upi-pick" data-id="${c.id}"><span class="no">${i + 1}</span>
+      <span class="info"><span class="name">${esc(nm(c))}</span><span class="meta">${esc(why.join(' · ') || L.since(S.dueDays(c.id) || 0))}</span></span>
+      <span class="amt num">${money(S.balance(c.id))}</span></button>`;
+  }).join('');
+  openSheet(`<h2>${esc(L.upiTitle(p.amount))}</h2>
+    ${earHTML(L.whichHint)}
+    <div class="options">${rows}
+      <button class="option" data-act="upi-other"><span class="no plus">+</span><span class="info"><span class="name">${esc(L.otherCustomer)}</span></span></button></div>
+    <div class="actions one"><button class="btn secondary full" data-act="upi-later">${esc(L.later)}</button></div>`, 'upi');
+  const retry = { n: 0 };
+  const handler = (alts) => {
+    for (const a of alts) {
+      if (parseLater(a)) return upiLater();
+      const r = parseName(a, S.get().customers);
+      if (r.customer) return upiAssign(r.customer.id);
+      if (r.candidates.length) {
+        const mine = r.candidates.filter(c => p.options.includes(c.id));
+        if (mine.length === 1) return upiAssign(mine[0].id);
+      }
+      const i = parseChoice(a, opts);
+      if (i === -1) return upiLater();
+      if (i !== null && i < opts.length) return upiAssign(opts[i].id);
+    }
+    if (++retry.n < 2) sayThenListen(L.whichHint, handler, L.whichHint);
+  };
+  const line = p.unknown || opts.length < 2 ? L.upiAskAny(p.amount) : L.upiAskSome(p.amount, opts.map(nm));
+  sayThenListen(line, handler, L.whichHint);
+}
+function upiOther() {
+  const p = flow.pending;
+  const list = S.get().customers.map(c => `<li><button class="row" data-act="upi-pick" data-id="${c.id}">${avatar(c)}<span class="info"><span class="name">${esc(nm(c))}</span></span><span class="amt num ${S.balance(c.id) ? '' : 'zero'}">${S.balance(c.id) ? money(S.balance(c.id)) : '—'}</span></button></li>`).join('');
+  openSheet(`<h2>${esc(L.upiTitle(p.amount))}</h2><div class="pick-list"><ul class="list">${list}</ul></div>
+    <div class="actions one"><button class="btn secondary full" data-act="upi-later">${esc(L.later)}</button></div>`, 'upi');
+}
+function upiAssign(cid) {
+  const p = flow.pending;
+  if (!p || p.purpose !== 'upi') return;
+  closeSheet();
+  if (p.uid) S.removeUnmatched(p.uid);
+  const c = S.customer(cid);
+  const e = S.addEntry({ cid, type: 'payment', amount: p.amount, items: [], via: 'upi', transcript: p.transcript, at: p.at });
+  V.chime('ok');
+  if (counter.on) { ui.view = 'home'; ui.flash = 'c-' + cid; } else { ui.view = 'customer'; ui.cid = cid; ui.flash = 'e-' + e.id; }
+  render();
+  const msg = L.saved({ type: 'payment', name: nm(c) }, S.balance(cid));
+  toast(msg, 'ok', { undo: e.id }); say(msg);
+}
+function upiLater() {
+  const p = flow.pending;
+  if (!p || p.purpose !== 'upi') return;
+  closeSheet();
+  if (!p.uid) S.addUnmatched({ amount: p.amount, at: p.at, transcript: p.transcript });
+  ui.view = 'home'; render(); window.scrollTo({ top: 0 });
+  toast(L.laterSay, 'warn'); say(L.laterSay);
+}
+function openUnmatched() {
+  const u = S.get().unmatched[0];
+  if (!u) return;
+  const m = matchPayment(u.amount, payers());
+  const options = m.pick ? [m.pick, ...m.options.filter(x => x !== m.pick)] : m.options;
+  flow.pending = { purpose: 'upi', amount: u.amount, at: u.at, transcript: u.transcript, options, why: m.why, unknown: !m.pick && !!m.unknown, uid: u.id, via: 'voice' };
+  askPayer();
+}
+
+// ---- counter mode: listen for the soundbox while the shop runs
+const setCounterText = txt => { const el = $('#counter-text'); if (el) el.textContent = txt; };
+async function startCounter() {
+  if (!V.canListen()) { toast(L.noSpeech, 'warn'); return; }
+  counter.on = true;
+  try { counter.wake = navigator.wakeLock ? await navigator.wakeLock.request('screen') : null; } catch (e) { counter.wake = null; }
+  ui.view = 'home'; render();
+  await say(L.counterOnSay);
+  counterLoop();
+}
+function stopCounter(quiet) {
+  counter.on = false;
+  if (!flow.sheet && $('#listen').hidden) V.stopListening(true);
+  if (counter.wake) { counter.wake.release().catch(() => {}); counter.wake = null; }
+  render();
+  if (!quiet) say(L.counterOff);
+}
+async function counterLoop() {
+  if (counter.looping) return;
+  counter.looping = true;
+  try {
+    while (counter.on) {
+      if (flow.sheet || !$('#listen').hidden || V.isListening() || V.isSpeaking() || document.hidden) { await wait(400); continue; }
+      setCounterText(L.counterHint + '…');
+      const res = await V.listen(lang(), { maxMs: 12000, onInterim: x => setCounterText('“' + x + '”') });
+      if (!counter.on) break;
+      if (res.error) {
+        if (res.error === 'denied' || res.error === 'network' || res.error === 'unsupported') {
+          toast(res.error === 'denied' ? L.micDenied : res.error === 'network' ? L.netErr : L.noSpeech, 'warn');
+          stopCounter(true); break;
+        }
+        await wait(200); continue;
+      }
+      await counterHeard(res.alternatives);
+    }
+  } finally { counter.looping = false; }
+}
+async function counterHeard(alts) {
+  const p = parseBest(alts, S.get().customers);
+  if (p.intent === 'upi_received') {
+    const now = Date.now(), last = counter.lastHeard;
+    if (last && last.amount === p.amount && now - last.at < 5000) return; // the same announcement heard twice
+    counter.lastHeard = { amount: p.amount, at: now };
+    return handleUpi(p);
+  }
+  // "गलत" right after an automatic match takes it back
+  if (p.intent === 'undo' && counter.lastAuto && Date.now() - counter.lastAuto.at < 30000) {
+    const id = counter.lastAuto.id; counter.lastAuto = null;
+    return undoEntry(id);
+  }
+  // Anything else said at the counter is ordinary shop talk: ignore it.
+}
+
+// ---- the customer's own "हाँ" on an udhaar entry
+const consentOn = () => S.get().consent !== false;
+async function askConsent(e, c, msg) {
+  openSheet(`<h2>${esc(L.consentTitle(firstWord(c)))}</h2>
+    <p class="consent-line">${esc(L.consentLine(e.amount))}</p>
+    <div class="rec-stage" id="rec-stage"><span class="rec-dot"></span><span id="rec-status">${esc(L.getReady)}</span></div>
+    <div class="actions"><button class="btn secondary" data-act="consent-skip">${esc(L.skip)}</button>
+      <button class="btn primary" data-act="consent-stop" id="consent-stop" disabled>${esc(L.consentDone)}</button></div>`, 'consent');
+  const mine = { entry: e.id, rec: null };
+  flow.consent = mine;
+  await say(msg + ' ' + L.consentPrompt(firstWord(c), e.amount));
+  if (flow.consent !== mine || flow.sheet !== 'consent') return;
+  const r = R.record(5000);
+  mine.rec = r;
+  const stage = $('#rec-stage'); if (stage) stage.classList.add('on');
+  const st = $('#rec-status'); if (st) st.textContent = L.recording;
+  const btn = $('#consent-stop'); if (btn) btn.disabled = false;
+  const res = await r.done;
+  if (flow.consent !== mine) return; // skipped, undone or closed
+  flow.consent = null;
+  closeSheet();
+  if (res.blob && S.get().entries.some(x => x.id === e.id)) {
+    try { await R.putClip(e.id, res.blob); S.updateEntry(e.id, { consent: true }); } catch (err) { return toast(L.noRecorder, 'warn'); }
+    render();
+    toast(L.consentSaved); say(L.consentSaved);
+  } else if (res.error === 'denied' || res.error === 'failed') toast(L.noRecorder, 'warn');
+}
+
+
 function showBalance(c) {
+  recent.asked[c.id] = Date.now();
   ui.view = 'customer'; ui.cid = c.id; ui.flash = 'bal';
   render(); window.scrollTo({ top: 0 });
   say(L.balanceSay(nm(c), S.balance(c.id), S.dueDays(c.id) || 0));
@@ -415,6 +744,7 @@ function showBalance(c) {
 
 // ---------------------------------------------------------------- sheets
 function openSheet(html, name) {
+  if (flow.consent && name !== 'consent') { if (flow.consent.rec) flow.consent.rec.abort(); flow.consent = null; }
   const root = $('#sheet-root');
   const fresh = !root.querySelector('.sheet');
   if (fresh) {
@@ -434,6 +764,7 @@ function closeSheet(keepPending) {
   if (!root.querySelector('.sheet')) return;
   cancelListening();
   if (!keepPending) { flow.pending = null; flow.batch = null; }
+  if (flow.consent) { if (flow.consent.rec) flow.consent.rec.abort(); flow.consent = null; }
   flow.sheet = null;
   root.querySelector('.scrim').classList.remove('on');
   root.querySelector('.sheet').classList.remove('on');
@@ -519,7 +850,7 @@ function askAmount() {
   const handler = (alts) => {
     for (const a of alts) {
       const v = parseAmount(a);
-      if (v) { p.amount = v; return proceed(); }
+      if (v) { p.amount = v; p.fromBill = false; return proceed(); }
     }
     if (parseYesNo(alts[0]) === 'no') { closeSheet(); return say(L.cancelled); }
     if (++retry.n < 2) sayThenListen(L.askAmount, handler, L.orTap);
@@ -578,7 +909,8 @@ function showConfirm() {
   const name = c ? nm(c) : (lang() === 'en' ? p.newName.latin : p.newName.name);
   const before = c ? S.balance(c.id) : 0;
   const after = before + (p.type === 'credit' ? p.amount : -p.amount);
-  const items = p.items.map(L.item);
+  const items = itemsSaid(p);
+  const bill = billHTML(p);
   const stageBig = p.bigAsked && !p.bigOk;
   const fix = fixLine(p, name);
   openSheet(`<div class="confirm ${p.type}">
@@ -587,7 +919,7 @@ function showConfirm() {
       <div class="who">${c ? avatar(c) : `<span class="avatar new" aria-hidden="true">${esc(initial(name))}</span>`}
         <div><div class="n">${esc(name)}</div>${c ? '' : `<span class="badge">${esc(L.newCustomer)}</span>`}</div></div>
       <div class="amount"><strong class="num">${money(p.amount)}</strong><span class="pill ${p.type}">${esc(p.type === 'credit' ? L.credit : L.payment)}</span></div>
-      ${items.length ? `<div class="items">${items.map(i => `<span>${esc(i)}</span>`).join('')}</div>` : ''}
+      ${bill || (items.length ? `<div class="items">${items.map(i => `<span>${esc(i)}</span>`).join('')}</div>` : '')}
       <div class="bal-line"><span>${esc(L.balance)}</span><span class="num">${money(before)} → <b>${money(after)}</b></span></div>
       ${fix ? `<p class="fixed">${icon('check', 16, 2.6)}<span>${esc(L.corrected)}: <s>${esc(fix.from)}</s> → <b>${esc(fix.to)}</b></span></p>` : ''}
       ${p.transcript && p.via !== 'hand' ? `<p class="said">${esc(L.youSaid)}: <q>${esc(p.transcript)}</q></p>` : ''}
@@ -604,7 +936,7 @@ function showConfirm() {
     const first = alts[0];
     const yn = parseYesNo(first) || alts.map(parseYesNo).find(Boolean) || null;
     const corrected = parseAmount(first);
-    if (yn === 'no' && corrected) { p.amount = corrected; p.fixes = []; p.bigAsked = false; p.bigOk = false; return showConfirm(); }
+    if (yn === 'no' && corrected) { p.amount = corrected; p.fromBill = false; p.fixes = []; p.bigAsked = false; p.bigOk = false; return showConfirm(); }
     if (yn === 'yes') return confirmYes();
     if (yn === 'no') return confirmNo();
     if (++retry.n < 2) sayThenListen(L.sayYesNo, handler, L.sayYesNo);
@@ -650,7 +982,7 @@ function commit() {
   const p = flow.pending;
   let c = p.cid ? S.customer(p.cid) : null;
   if (!c) c = S.addCustomer(p.newName, lang());
-  const e = S.addEntry({ cid: c.id, type: p.type, amount: p.amount, items: p.items, via: p.via, transcript: p.transcript });
+  const e = S.addEntry({ cid: c.id, type: p.type, amount: p.amount, items: p.items, lines: linesToSave(p), via: p.via, transcript: p.transcript });
   closeSheet();
   V.chime('ok'); V.vibrate(35);
   const bal = S.balance(c.id);
@@ -659,6 +991,7 @@ function commit() {
   ui.view = 'customer'; ui.cid = c.id; ui.flash = 'e-' + e.id;
   render(); window.scrollTo({ top: 0 });
   toast(secs ? `${msg} · ${L.savedIn(secs)}` : msg, 'ok', { undo: e.id });
+  if (e.type === 'credit' && consentOn() && R.canRecord()) return askConsent(e, c, msg);
   say(msg);
 }
 
@@ -669,6 +1002,12 @@ function resolveBatch() {
   if (!b) return;
   const open = b.list.find(x => !x.cid && !x.newName);
   if (open) { flow.pending = open; return askChoice(); }
+  for (const x of b.list) {
+    const ask = itemToAsk(x);
+    if (ask) { flow.pending = x; return askItemPrice(ask); }
+    refreshBill(x);
+    if (x.amount === null || x.amount === undefined) { flow.pending = x; return askAmount(); }
+  }
   flow.pending = { purpose: 'batch', via: b.via };
   showBatchConfirm();
 }
@@ -693,7 +1032,7 @@ function showBatchConfirm() {
   const stageBig = p.bigAsked && !p.bigOk;
   const big = b.list.filter(isBig).map(x => money(x.amount)).join(', ');
   const html = rows.map(({ x, c, name, before, after, fix }) => {
-    const meta = [x.items.map(L.item).join(', '), `${L.balance} ${money(before)} → ${money(after)}`].filter(Boolean).join(' · ');
+    const meta = [itemsSaid(x).join(', '), `${L.balance} ${money(before)} → ${money(after)}`].filter(Boolean).join(' · ');
     return `<li class="batch-row ${x.type}">
       ${c ? avatar(c) : `<span class="avatar new" aria-hidden="true">${esc(initial(name))}</span>`}
       <span class="info"><span class="name">${esc(name)}${c ? '' : ` <span class="badge">${esc(L.newCustomer)}</span>`}</span>
@@ -742,7 +1081,7 @@ function commitBatch() {
       c = made.get(k) || S.addCustomer(x.newName, lang());
       made.set(k, c);
     }
-    return S.addEntry({ cid: c.id, type: x.type, amount: x.amount, items: x.items, via: x.via, transcript: flow.batch.transcript });
+    return S.addEntry({ cid: c.id, type: x.type, amount: x.amount, items: x.items, lines: linesToSave(x), via: x.via, transcript: flow.batch.transcript });
   });
   closeSheet();
   V.chime('ok'); V.vibrate(35);
@@ -792,7 +1131,8 @@ function undoEntry(id) {
   if (!e) return;
   const c = S.customer(e.cid);
   const desc = L.entryDesc(nm(c), e);
-  S.removeEntry(id);
+  if (flow.consent && flow.consent.entry === id) closeSheet();
+  S.removeEntry(id); R.delClip(id);
   V.chime('undo');
   render();
   toast(L.undone(desc), 'warn');
@@ -805,7 +1145,7 @@ function undoEntries(ids) {
     const e = S.get().entries.find(x => x.id === id);
     if (!e) continue;
     descs.push(L.entryDesc(nm(S.customer(e.cid)), e));
-    S.removeEntry(id);
+    S.removeEntry(id); R.delClip(id);
   }
   if (!descs.length) return;
   V.chime('undo');
@@ -828,7 +1168,8 @@ function showSummary() {
     </div>
     <div class="summary-total"><span>${esc(L.dueTotal)} · ${due.length}</span><strong class="num">${money(total)}</strong></div>
     <div class="actions one"><button class="btn secondary full" data-act="reminders">${icon('bell')}${esc(L.remindersTitle)}</button></div>`, 'summary');
-  say(L.summarySay(tt.credit, tt.paid, total, due.length));
+  const un = S.get().unmatched.length;
+  say(L.summarySay(tt.credit, tt.paid, total, due.length) + (un ? L.unmatchedSay(un) : ''));
 }
 
 function openReminders(spoken) {
@@ -894,7 +1235,8 @@ function openEdit(id) {
   if (!e) return;
   flow.edit = { id, type: e.type };
   openSheet(`<h2>${esc(L.edit)}</h2>
-    <p class="sub">${esc(dateLabel(e.at, lang()))}${e.items.length ? ' · ' + esc(e.items.map(L.item).join(', ')) : ''}</p>
+    <p class="sub">${esc(dateLabel(e.at, lang()))}${e.items.length || e.lines ? ' · ' + esc(entryItems(e).join(', ')) : ''}</p>
+    ${e.consent ? `<button class="btn secondary full play-btn" data-act="play-consent" data-id="${esc(e.id)}">${icon('play', 20)}${esc(L.playConsent)}</button>` : ''}
     <div class="seg" role="group">
       <button class="credit" aria-pressed="${e.type === 'credit'}" data-act="e-type" data-type="credit">${esc(L.credit)}</button>
       <button class="payment" aria-pressed="${e.type === 'payment'}" data-act="e-type" data-type="payment">${esc(L.payment)}</button></div>
@@ -912,6 +1254,8 @@ function openSettings() {
     <label class="field"><span>${esc(L.shopName)}</span><input class="input" id="s-shop" value="${esc(s.shop.name)}" autocomplete="off"></label>
     <label class="field"><span>${esc(L.upiId)}</span><input class="input" id="s-upi" value="${esc(s.shop.upi)}" placeholder="${esc(L.upiPlaceholder)}" inputmode="email" spellcheck="false" autocomplete="off"></label>
     <div class="toggle"><span>${esc(L.voiceReplies)}</span><button class="switch" role="switch" aria-checked="${s.voiceReplies}" data-act="s-voice" aria-label="${esc(L.voiceReplies)}"></button></div>
+    <div class="toggle"><span>${esc(L.consentSetting)}</span><button class="switch" role="switch" aria-checked="${consentOn()}" data-act="s-consent" aria-label="${esc(L.consentSetting)}"></button></div>
+    <button class="btn secondary full" style="margin-top:12px" data-act="price-list">${esc(L.priceList)}</button>
     <div class="actions"><button class="btn danger" data-act="s-reset">${esc(L.resetDemo)}</button><button class="btn primary" data-act="s-save">${esc(L.save)}</button></div>
     <p class="fineprint">${icon('lock', 14)} ${esc(L.privacy)}</p>`, 'settings');
 }
@@ -920,6 +1264,7 @@ function openSettings() {
 const actions = {
   'set-lang': el => { S.setPref('lang', el.dataset.lang); L = t(el.dataset.lang); ui.view = 'home'; render(); say(L.tagline); },
   home: () => { closeSheet(); ui.view = 'home'; render(); window.scrollTo({ top: 0 }); },
+  edit: el => openEdit(el.dataset.id),
   open: el => { closeSheet(); ui.view = 'customer'; ui.cid = el.dataset.id; render(); window.scrollTo({ top: 0 }); },
   reminders: () => openReminders(false),
   settings: () => openSettings(),
@@ -931,13 +1276,13 @@ const actions = {
   'ear-listen': () => { if (earHandler && flow.sheet) { V.stopSpeaking(); flow.micBlocked = false; listenInSheet(earHandler, earLabel); } },
   'pick-cid': el => { flow.pending.cid = el.dataset.id; cancelListening(); proceed(); },
   'add-new-name': () => { const v = ($('#new-name') || {}).value; if (v && v.trim()) { flow.pending.newName = { name: v.trim(), latin: v.trim() }; cancelListening(); proceed(); } },
-  'amount-go': () => { const v = parseAmount(($('#amt') || {}).value || ''); if (v) { flow.pending.amount = v; cancelListening(); proceed(); } else $('#amt').focus(); },
+  'amount-go': () => { const v = parseAmount(($('#amt') || {}).value || ''); if (v) { flow.pending.amount = v; flow.pending.fromBill = false; cancelListening(); proceed(); } else $('#amt').focus(); },
   choose: el => { cancelListening(); choose(+el.dataset.i); },
   'choose-new': () => { const p = flow.pending; cancelListening(); p.newName = { name: firstWord(p.candidates[0]), latin: p.candidates[0].latin.split(' ')[0] }; p.candidates = []; proceed(); },
   'confirm-yes': () => { cancelListening(); V.stopSpeaking(); confirmYes(); },
   'confirm-no': () => { cancelListening(); V.stopSpeaking(); confirmNo(); },
   'flip-type': () => { const p = flow.pending; cancelListening(); p.fixes = []; p.type = p.type === 'credit' ? 'payment' : 'credit'; showConfirm(); },
-  'fix-amount': () => { cancelListening(); V.stopSpeaking(); flow.pending.fixes = []; askAmount(); },
+  'fix-amount': () => { cancelListening(); V.stopSpeaking(); flow.pending.fixes = []; flow.pending.fromBill = false; askAmount(); },
   'undo-entry': el => { $('#toast').classList.remove('on'); undoEntries(el.dataset.id.split(',')); },
   'batch-yes': () => { cancelListening(); V.stopSpeaking(); batchYes(); },
   'undo-yes': () => { cancelListening(); undoYes(); },
@@ -970,11 +1315,35 @@ const actions = {
   'e-del': () => { const id = flow.edit.id; closeSheet(); undoEntry(id); },
   's-lang': el => { document.querySelectorAll('[data-act="s-lang"]').forEach(b => b.setAttribute('aria-pressed', b === el)); flow.settingsLang = el.dataset.lang; },
   's-voice': el => { el.setAttribute('aria-checked', el.getAttribute('aria-checked') !== 'true'); },
+  's-consent': el => { el.setAttribute('aria-checked', el.getAttribute('aria-checked') !== 'true'); },
+  'price-list': () => openPriceList(),
+  'pl-save': () => {
+    const c = cat();
+    document.querySelectorAll('.price-in').forEach(inp => {
+      const v = parseFloat(inp.value);
+      const it = c[inp.dataset.pid];
+      if (it && !isNaN(v) && v > 0 && v !== it.price) S.setPrice(it.id, v);
+    });
+    syncCatalog(); closeSheet(); toast(L.save);
+  },
+  'price-yes': () => { cancelListening(); V.stopSpeaking(); savePrice(); },
+  'use-bill': () => { const p = flow.pending; cancelListening(); V.stopSpeaking(); p.amount = p.bill.total; p.fromBill = true; p.fixes = []; showConfirm(); },
+  'ip-go': () => { const v = parseAmount(($('#ip') || {}).value || ''); if (!v) { $('#ip').focus(); return; } cancelListening(); learnItem(flow.itemLine, v, flow.pending); proceed(); },
+  'ip-skip': () => { cancelListening(); flow.itemLine.skip = true; proceed(); },
+  counter: () => (counter.on ? stopCounter() : startCounter()),
+  unmatched: () => openUnmatched(),
+  'upi-pick': el => { cancelListening(); upiAssign(el.dataset.id); },
+  'upi-other': () => { cancelListening(); upiOther(); },
+  'upi-later': () => { cancelListening(); upiLater(); },
+  'consent-stop': () => { if (flow.consent && flow.consent.rec) flow.consent.rec.stop(); },
+  'consent-skip': () => { V.stopSpeaking(); closeSheet(); },
+  'play-consent': el => { R.playClip(el.dataset.id).then(ok => { if (!ok) toast(L.noRecorder, 'warn'); }); },
   's-save': () => {
     const s = S.get();
     const shop = $('#s-shop').value.trim() || s.shop.name;
     S.setShop({ name: shop, latin: shop === s.shop.name ? s.shop.latin : shop, upi: $('#s-upi').value.trim() });
     S.setPref('voiceReplies', $('[data-act="s-voice"]').getAttribute('aria-checked') === 'true');
+    S.setPref('consent', $('[data-act="s-consent"]').getAttribute('aria-checked') === 'true');
     if (flow.settingsLang) S.setPref('lang', flow.settingsLang);
     flow.settingsLang = null;
     closeSheet(); render();
@@ -1044,6 +1413,7 @@ document.addEventListener('contextmenu', ev => { if (ev.target.closest('#mic')) 
 const params = new URLSearchParams(location.search);
 S.load();
 if (params.has('reset')) S.resetDemo();
+syncCatalog();
 if (params.get('lang') && LANGS[params.get('lang')]) S.setPref('lang', params.get('lang'));
 render();
 

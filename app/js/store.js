@@ -2,7 +2,8 @@
 // nothing leaves the device unless the shopkeeper sends a reminder.
 
 import { seedState } from './data.js';
-import { displayLatin, isDevanagari } from './translit.js';
+import { displayLatin, isDevanagari, key } from './translit.js';
+import { buildCatalog } from './pricing.js';
 
 const KEY = 'bolokhata.v1';
 const DAY = 86400000;
@@ -18,13 +19,15 @@ export function persist() {
 export function load() {
   const saved = safeGet();
   state = saved && saved.version === 1 ? saved : seedState();
+  // Ledgers saved by an older version lack the newer fields.
+  for (const [k, v] of Object.entries({ remindAmt: {}, unmatched: [], items: [], prices: {}, reminded: {} })) if (!state[k]) state[k] = v;
   if (!saved) persist();
   return state;
 }
 export function get() { return state || load(); }
 
 export function resetDemo() {
-  const keep = { lang: get().lang, voiceReplies: get().voiceReplies };
+  const keep = { lang: get().lang, voiceReplies: get().voiceReplies, consent: get().consent };
   state = { ...seedState(), ...keep };
   persist();
 }
@@ -87,9 +90,10 @@ export function addCustomer({ name, latin }, lang) {
   return c;
 }
 
-export function addEntry({ cid, type, amount, items, via, transcript }) {
+export function addEntry({ cid, type, amount, items, lines, via, transcript, at }) {
   const s = get();
-  const e = { id: 'e' + (++s.seq), cid, type, amount, items: items || [], at: Date.now(), via: via || 'voice', transcript: transcript || '' };
+  const e = { id: 'e' + (++s.seq), cid, type, amount, items: items || [], at: at || Date.now(), via: via || 'voice', transcript: transcript || '' };
+  if (lines && lines.length) e.lines = lines;
   s.entries.push(e);
   persist();
   return e;
@@ -121,7 +125,40 @@ export function lastEntry() {
   return list[0] || null;
 }
 
-export function markReminded(id) { get().reminded[id] = Date.now(); persist(); }
+export function markReminded(id, amount) {
+  const s = get();
+  s.reminded[id] = Date.now();
+  if (amount) s.remindAmt[id] = { at: Date.now(), amount };
+  persist();
+}
+
+// ---- UPI payments heard but not yet tied to a customer
+export function addUnmatched(p) {
+  const s = get();
+  const u = { id: 'u' + Date.now().toString(36) + s.unmatched.length, amount: p.amount, at: p.at || Date.now(), transcript: p.transcript || '' };
+  s.unmatched.push(u); persist();
+  return u;
+}
+export function removeUnmatched(id) { const s = get(); s.unmatched = s.unmatched.filter(u => u.id !== id); persist(); }
+
+// ---- the shop's items and prices
+export const catalog = () => buildCatalog(get().items, get().prices);
+export function setPrice(id, price) {
+  const s = get();
+  const own = s.items.find(i => i.id === id);
+  if (own) own.price = price; else s.prices[id] = price;
+  persist();
+}
+/** Add an item the shopkeeper taught by voice; an item of the same name is updated instead. */
+export function addItem({ name, latin, unit, price }) {
+  const s = get();
+  const k = key(latin || name);
+  let it = s.items.find(i => key(i.latin || i.name) === k);
+  if (it) { Object.assign(it, { unit: unit || it.unit, price }); persist(); return it; }
+  it = { id: 'i' + Date.now().toString(36) + s.items.length, name, latin: latin || (isDevanagari(name) ? displayLatin(name) : name), unit: unit || 'piece', price, words: [name, latin].filter(Boolean) };
+  s.items.push(it); persist();
+  return it;
+}
 export function setPref(k, v) { get()[k] = v; persist(); }
 export function setShop(patch) { Object.assign(get().shop, patch); persist(); }
 
