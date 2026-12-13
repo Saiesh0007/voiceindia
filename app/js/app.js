@@ -3,7 +3,7 @@
 
 import * as S from './store.js';
 import { t, LANGS, money, dateLabel, shortDate } from './i18n.js';
-import { parseBest, parseYesNo, parseAmount, parseChoice, parseName, parseLater, setCatalog, wakeSplit } from './parser.js';
+import { parseBest, parseYesNo, parseAmount, parseChoice, parseName, parseLater, setCatalog, wakeSplit, phoneIn, digitsIn, langFromReply, roleFromReply, accountReply, nameFromReply } from './parser.js';
 import { priceLines, unitPrice, toBase } from './pricing.js';
 import { matchPayment } from './match.js';
 import { stockDelta, lowStock, lowAt, trends, baseQty } from './insights.js';
@@ -189,7 +189,8 @@ function viewOnboard() {
     <span class="logo">${icon('mic', 36, 2.2)}</span>
     <h1>बोलो खाता</h1>
     <p class="tag">बोलिए, खाते में लिख जाएगा · Say it, it’s saved</p>
-    <h2>अपनी भाषा चुनें · Choose your language</h2>
+    ${obPanel(true)}
+    <h2>या अपनी भाषा चुनें · Or choose your language</h2>
     <p class="sub">भाषा बाद में बदल सकते हैं</p>
     ${langs}
     <button class="lang-btn auto" data-act="auto-lang"><strong>${icon('mic', 20, 2.2)} अपने-आप पहचानें</strong><small>बोलकर · Detect from my voice</small></button>
@@ -1623,7 +1624,7 @@ async function profileSave() {
   toast(m, sent ? 'ok' : 'warn'); say(m);
 }
 
-const loginField = (name, label, attrs = '') => `<label class="field"><span>${esc(label)}</span><input class="input" name="${name}" ${attrs} required></label>`;
+const loginField = (name, label, attrs = '') => `<label class="field"><span>${esc(label)}</span><input class="input" name="${name}" ${attrs} value="${esc(((ui.login && ui.login.vals) || {})[name] || '')}" required></label>`;
 const PHONE_IN = 'inputmode="numeric" autocomplete="tel" maxlength="10" pattern="[0-9]*"';
 const PIN_IN = 'type="password" inputmode="numeric" maxlength="6" pattern="[0-9]*" autocomplete="current-password"';
 function viewLogin() {
@@ -1646,6 +1647,7 @@ function viewLogin() {
     <span class="logo">${icon('mic', 32, 2.2)}</span>
     <h1>बोलो खाता</h1>
     <p class="tag">${esc(L.tagline)}</p>
+    ${obPanel(false)}
     <div class="seg login-tabs" role="group">
       <button aria-pressed="${shop}" data-act="login-tab" data-tab="shop">${esc(L.loginShop)}</button>
       <button aria-pressed="${!shop}" data-act="login-tab" data-tab="customer">${esc(L.loginCustomer)}</button></div>
@@ -1661,9 +1663,10 @@ function viewLogin() {
     <a class="admin-link" href="admin.html">${esc(L.adminLink)}</a>
   </div>`;
 }
-async function submitLogin(form) {
+async function submitLogin(form, opts = {}) {
   const f = Object.fromEntries(new FormData(form));
   const lg = ui.login;
+  lg.vals = { ...f, pin: '' }; // a re-render keeps what was typed, never the PIN
   lg.busy = true; lg.error = ''; render();
   try {
     let out;
@@ -1674,12 +1677,16 @@ async function submitLogin(form) {
     if (out.user.role === 'shopkeeper') await loadShop(API.session());
     else ui.portal = null;
     lg.busy = false; lg.mode = 'login';
+    lg.vals = {};
     render(); window.scrollTo({ top: 0 });
-    say(L.welcome(out.user.name || ''));
+    if (!opts.quiet) {
+      say(L.welcome(out.user.name || ''));
+      if (munimPref() && !munim.on) setTimeout(() => { if (role() && !munim.on) startMunim({ silent: true }); }, 1500);
+    }
   } catch (e) {
     if (role() === 'shopkeeper' && S.get().shopId !== (API.session().shop || {}).id) API.setSession(null); // logged in but couldn't load the shop
     lg.busy = false;
-    lg.error = L.err[e.code] || L.err.generic;
+    lg.error = L.err[e.code] || L.err.generic; lg.code = e.code || '';
     lg.offline = e.code === 'offline' || e.status >= 500; // the server is unreachable: the app can still run as a demo
     render();
   }
@@ -1723,6 +1730,7 @@ function viewPortal() {
       <button class="btn primary full portal-ask" data-act="portal-ask">${icon('mic', 22, 2.2)}${esc(L.askBtn)}</button>
       <p class="sub ask-hint">${esc(L.askHint)}</p>
     </section>
+    <div class="portal-munim">${munimBar(true)}</div>
     ${shops.filter(s => s.balance > 0 && s.dueSince && daysSince(s.dueSince) >= DUE_ALERT && !(s.promise && s.promise.dueDate >= todayISO())).map(s =>
       `<button class="due-alert" data-act="portal-open" data-id="${esc(s.id)}">${icon('alert', 20)}<span>${esc(L.dueAlert(lang() === 'en' ? s.latin || s.name : s.name, money(s.balance), daysSince(s.dueSince)))}</span></button>`).join('')}
     ${langNote()}
@@ -1767,6 +1775,7 @@ function viewPortalShop() {
   const prom = notes.find(n => n.kind === 'promise' && n.status === 'open');
   return `<div class="portal"><div class="sub-top"><button class="back" data-act="portal-back" aria-label="${esc(L.back)}">${icon('back', 26)}</button>
       ${d.shop.logo ? `<img class="sub-logo shop-logo" src="${esc(d.shop.logo)}" alt="">` : ''}<h1>${esc(name)}${presenceDot(d.shop.online)}</h1></div>
+    ${munim.on ? `<div class="portal-munim">${munimBar(false)}</div>` : ''}
     <p class="presence-line ${d.shop.online ? 'on' : 'off'}">${esc(d.shop.online ? L.shopOnlineLong : L.shopOfflineLong)}</p>
     ${d.shop.hours ? `<p class="hours-line">${icon('clock', 16, 2.2)}${esc(L.hoursLine(d.shop.hours))}</p>` : ''}
     ${d.shop.photo ? `<div class="shop-front"><img src="${esc(d.shop.photo)}" alt="${esc(L.pfPhoto)}"></div>` : ''}
@@ -1937,6 +1946,7 @@ async function doLogout() {
   closeSheet();
   if (counter.on) stopCounter(true);
   if (munim.on) stopMunim(true);
+  obStop();
   await API.logout();
   S.replaceState({}, null); // nothing of this shop stays on a shared phone
   localStorage.removeItem(PROFILE);
@@ -2063,15 +2073,23 @@ function stopCounter(quiet) {
   render();
   if (!quiet) say(L.counterOff);
 }
-async function startMunim() {
-  if (!V.canListen()) { toast(L.noSpeech, 'warn'); openType(); return; }
+// Remembered per account, so on a shared phone one person's choice never switches it on for another.
+const MUNIM_PREF = 'bolokhata.munimPref';
+const munimKey = () => { const s = API.session(), u = s && s.user; return u ? `${MUNIM_PREF}.${u.role || ''}.${u.phone || u.id || ''}` : null; };
+const munimPref = () => { const k = munimKey(); return !!k && localStorage.getItem(k) === 'on'; };
+const setMunimPref = v => { const k = munimKey(); if (k) localStorage.setItem(k, v); };
+async function startMunim(opts = {}) {
+  if (!V.canListen()) { toast(L.noSpeech, 'warn'); if (role() === 'shopkeeper') openType(); return; }
   munim.on = true;
+  setMunimPref('on'); // remembered: on again the next time the app opens
   await holdScreen();
-  ui.view = 'home'; render();
-  await say(L.munimOnSay);
+  if (role() === 'shopkeeper') ui.view = 'home';
+  render();
+  if (!opts.silent) await say(role() === 'customer' ? L.munimOnSayCust : L.munimOnSay);
   counterLoop();
 }
 function stopMunim(quiet) {
+  if (!quiet) setMunimPref('off'); // turned off by the user: stays off
   munim.on = false;
   if (!always() && !flow.sheet && $('#listen').hidden) V.stopListening(true);
   releaseScreen();
@@ -2114,6 +2132,201 @@ function munimAct(p, said) {
   V.chime('ok'); raceStart();
   handleParsed(p, 'voice');
 }
+// The customer's मुनीम जी: "मुनीम जी, मेरा कितना बाकी है?", "मुनीम जी, शर्मा किराना से 2 मैगी मँगाना है"
+async function custMunimWake(alts) {
+  if (!alts.some(a => wakeSplit(a))) return; // talk without "मुनीम जी" is ignored
+  const whole = parseBest(alts, []);
+  if (whole.intent === 'munim') return whole.mode === 'off' ? stopMunim() : custMunimListen();
+  const rest = alts.map(wakeSplit).filter(w => w && w.rest.length > 1).map(w => w.rest);
+  if (rest.length) { setMunimText('“' + rest[0] + '”'); V.chime('ok'); autoLang(rest[0]); return answerCustomer(rest); }
+  return custMunimListen();
+}
+async function custMunimListen() {
+  V.chime('ok'); V.vibrate(30);
+  setMunimText(L.munimYes);
+  await say(L.munimYes);
+  if (!munim.on) return;
+  const res = await V.listen(lang(), { maxMs: 10000, onInterim: x => setMunimText('“' + x + '”') });
+  if (!munim.on) return;
+  if (res.error) { setMunimText(L.munimHint); return; }
+  const alts = res.alternatives.map(a => (wakeSplit(a) ? wakeSplit(a).rest : a)).filter(Boolean);
+  if (!alts.length) { setMunimText(L.munimHint); return; }
+  const p = parseBest(alts, []);
+  if (p.intent === 'munim') return p.mode === 'off' ? stopMunim() : undefined;
+  setMunimText('“' + alts[0] + '”');
+  autoLang(alts[0]);
+  return answerCustomer(alts);
+}
+
+// ---- getting started by voice: मुनीम जी greets a new user, asks the language, then every field
+// of registration or login one at a time, fills the form as it goes, and logs in.
+// Browsers let a page speak only after one tap, so it starts from a tap on its own button.
+const ob = { on: false, gen: 0, said: '', heard: '', listening: false };
+function obPanel(first) {
+  if (!V.canListen()) return '';
+  if (!ob.on) {
+    return `<button class="ob-start ${first ? 'first' : ''}" data-act="ob-start" data-first="${first ? 1 : 0}">
+      <span class="ob-mic">${icon('mic', first ? 30 : 24, 2.2)}</span>
+      <span class="ob-txt"><b>${esc(first ? t('hi').obStartBtn + ' · Talk to Munim ji' : L.obLoginBtn)}</b><small>${esc(first ? t('hi').obStartSub : L.obLoginSub)}</small></span></button>`;
+  }
+  return `<div class="ob-panel" role="status" aria-live="polite">
+      <div class="ob-head"><span class="ob-mic ${ob.listening ? 'live' : ''}">${icon('mic', 22, 2.2)}</span><b>${esc(L.munimTitleShort || 'मुनीम जी')}</b>
+        <button class="link-btn ob-stop" data-act="ob-stop">${esc(L.obStop)}</button></div>
+      <p class="ob-said" id="ob-said">${esc(ob.said)}</p>
+      <p class="ob-heard" id="ob-heard">${esc(ob.heard)}</p></div>`;
+}
+const obAlive = g => ob.on && g === ob.gen;
+function obShow() {
+  const a = $('#ob-said'), b = $('#ob-heard'), m = document.querySelector('.ob-panel .ob-mic');
+  if (a) a.textContent = ob.said;
+  if (b) b.textContent = ob.heard;
+  if (m) m.classList.toggle('live', ob.listening);
+}
+async function obSay(g, text, cl) {
+  if (!obAlive(g)) return;
+  ob.said = text; ob.heard = ''; obShow();
+  announce(text);
+  await V.speak(text, cl || lang());
+}
+/** Ask and listen: the words heard (alternatives), [] when nothing was said, null when the flow stopped or the mic can't work. */
+async function obAsk(g, text, opts = {}) {
+  await obSay(g, text, opts.lang);
+  if (!obAlive(g)) return null;
+  ob.listening = true; ob.heard = L.obListening; obShow();
+  const res = await V.listen(opts.lang || lang(), { maxMs: opts.maxMs || 9000, onInterim: x => { ob.heard = opts.secret ? '•'.repeat(Math.min(6, digitsIn(x).length || 1)) : '“' + x + '”'; obShow(); } });
+  ob.listening = false;
+  if (!obAlive(g)) return null;
+  if (res.error) {
+    if (res.error === 'denied' || res.error === 'network' || res.error === 'unsupported') {
+      obEnd(g, res.error === 'denied' ? L.micDenied : res.error === 'network' ? L.netErr : L.noSpeech);
+      return null;
+    }
+    ob.heard = ''; obShow();
+    return [];
+  }
+  ob.heard = opts.secret ? '•'.repeat(Math.min(6, digitsIn(res.alternatives[0]).length || 1)) : '“' + res.alternatives[0] + '”';
+  obShow();
+  return res.alternatives;
+}
+function obEnd(g, msg) {
+  if (g !== undefined && g !== ob.gen) return;
+  ob.on = false; ob.listening = false; ob.gen++;
+  V.stopListening(true);
+  render();
+  if (msg) { toast(msg, 'warn'); say(msg); }
+}
+function obStop() { if (!ob.on) return; ob.on = false; ob.gen++; ob.listening = false; V.stopListening(true); V.stopSpeaking(); render(); }
+function obFill(name, value) {
+  ui.login.vals = { ...(ui.login.vals || {}), [name]: value };
+  const el = document.querySelector(`form[data-form="login"] [name="${name}"]`);
+  if (el) el.value = value;
+}
+const obTyped = name => { const el = document.querySelector(`form[data-form="login"] [name="${name}"]`); return el && el.value.trim() ? el.value.trim() : ''; };
+const spaced = d => d.split('').join(' ');
+/** One field, asked until it is clear: a name read back and confirmed, digits counted, a new PIN said twice. */
+async function obField(g, name) {
+  const typed = obTyped(name);
+  if (typed && name !== 'pin') return typed; // typed in meanwhile: keep it
+  const newPin = name === 'pin' && (ui.login.mode === 'register' || ui.login.mode === 'activate');
+  for (let tries = 0; tries < 3; tries++) {
+    const q = tries ? L.obAgain[name] : name === 'pin' && newPin ? L.obAsk.newPin : L.obAsk[name];
+    const alts = await obAsk(g, q, { secret: name === 'pin', maxMs: name === 'phone' || name === 'code' ? 12000 : 9000 });
+    if (alts === null) return null;
+    if (!alts.length) continue;
+    let v = null;
+    if (name === 'name' || name === 'shopName') v = alts.map(nameFromReply).find(x => x && x.length > 1) || null;
+    else if (name === 'phone') v = alts.map(phoneIn).find(Boolean) || null;
+    else if (name === 'code') v = alts.map(digitsIn).find(x => x.length === 6) || null;
+    else v = alts.map(digitsIn).find(x => x.length >= 4 && x.length <= 6) || null;
+    if (!v) continue;
+    if (name === 'pin') {
+      if (!newPin) { obFill(name, v); return v; }
+      const again = await obAsk(g, L.obAsk.pinAgain, { secret: true });
+      if (again === null) return null;
+      if (again.map(digitsIn).includes(v)) { obFill(name, v); return v; }
+      await obSay(g, L.obPinMismatch);
+      continue;
+    }
+    obFill(name, v);
+    const shown = name === 'phone' || name === 'code' ? spaced(v) : v;
+    const ok = await obAsk(g, L.obConfirm(shown));
+    if (ok === null) return null;
+    const yn = ok.length ? parseYesNo(ok[0]) || ok.map(parseYesNo).find(Boolean) : null;
+    if (yn === 'no') { obFill(name, ''); continue; }
+    return v; // "हाँ", or silence with the value on screen
+  }
+  return null;
+}
+async function obRun(first) {
+  const g = ++ob.gen;
+  ob.on = true; ob.said = ''; ob.heard = '';
+  render();
+  // 1. Who Munim ji is, and the language. Nothing heard: Hindi.
+  if (first) {
+    const alts = await obAsk(g, t('hi').obIntro, { lang: 'hi', maxMs: 8000 });
+    if (alts === null) return;
+    const said = alts[0] || '';
+    let cl = alts.map(langFromReply).find(Boolean) || null;
+    if (!cl && said.trim().split(/\s+/).length >= 2) cl = detectLang(said);
+    if (!cl && !alts.length) await obSay(g, t('hi').obNoLang, 'hi');
+    cl = cl || 'hi';
+    S.setPref('lang', cl); S.setPref('langAuto', false); L = t(cl);
+    render();
+    await obSay(g, L.obLangSet);
+  }
+  // 2. Shopkeeper or customer
+  let tab = null;
+  for (let i = 0; i < 3 && !tab; i++) {
+    const alts = await obAsk(g, i ? L.obRoleAgain : L.obRole);
+    if (alts === null) return;
+    tab = alts.map(roleFromReply).find(Boolean) || null;
+  }
+  if (!tab) return obEnd(g, L.obTapRole);
+  ui.login = { tab, mode: 'login', error: '', busy: false, vals: {} };
+  render();
+  // 3. A new account, or logging in
+  let acc = null;
+  for (let i = 0; i < 3 && !acc; i++) {
+    const alts = await obAsk(g, tab === 'shop' ? L.obHaveShop : L.obHaveCust);
+    if (alts === null) return;
+    acc = alts.map(accountReply).find(Boolean) || null;
+  }
+  if (!acc) return obEnd(g, L.obTypeRest);
+  ui.login.mode = acc === 'have' ? 'login' : tab === 'shop' ? 'register' : 'activate';
+  render();
+  // 4. Each field, then register or log in. A wrong PIN or number: asked again, twice at most.
+  const fields = ui.login.mode === 'register' ? ['name', 'shopName', 'phone', 'pin'] : ui.login.mode === 'activate' ? ['phone', 'code', 'pin'] : ['phone', 'pin'];
+  for (let attempt = 0; attempt < 3; attempt++) {
+    for (const f of fields) {
+      const v = await obField(g, f);
+      if (v === null) { if (obAlive(g)) obEnd(g, L.obTypeRest); return; }
+    }
+    if (!obAlive(g)) return;
+    await obSay(g, ui.login.mode === 'login' ? L.obLoggingIn : L.obCreating);
+    const form = document.querySelector('form[data-form="login"]');
+    if (!form || !obAlive(g)) return;
+    await submitLogin(form, { quiet: true });
+    if (!obAlive(g)) return;
+    if (role()) {
+      ob.on = false; ob.gen++;
+      setMunimPref('on');
+      render();
+      const sess = API.session();
+      await V.speak(L.welcome((sess && sess.user && sess.user.name) || '') + ' ' + (role() === 'customer' ? L.obDoneCust : L.obDone), lang());
+      if (role() && !munim.on) startMunim({ silent: true });
+      return;
+    }
+    const err = ui.login.error || L.err.generic;
+    if (attempt === 2) return obEnd(g, err);
+    // a number already registered: log in with it instead
+    if (ui.login.mode === 'register' && ui.login.code === 'phone_taken') { ui.login.mode = 'login'; fields.splice(0, fields.length, 'pin'); }
+    else for (const f of fields) if (f !== 'name' && f !== 'shopName') obFill(f, '');
+    ui.login.vals = { ...(ui.login.vals || {}), pin: '' };
+    render();
+    await obSay(g, L.obRetry(err));
+  }
+}
+
 // ---- a screen by voice: "स्टॉक दिखाओ", "प्रोफ़ाइल खोलो", "सेटिंग्स", "उधार वाले दिखाओ", "होम"
 function openPage(pg) {
   closeSheet();
@@ -2149,6 +2362,7 @@ async function counterLoop() {
   } finally { counter.looping = false; }
 }
 async function counterHeard(alts) {
+  if (munim.on && role() === 'customer') return custMunimWake(alts);
   if (munim.on && alts.some(a => wakeSplit(a))) return munimWake(alts);
   if (!counter.on) return; // hands-free only: everything without "मुनीम जी" is shop talk
   const p = parseBest(alts, S.get().customers);
@@ -2963,9 +3177,9 @@ function viewOrders() {
 
 // ---------------------------------------------------------------- events
 const actions = {
-  'set-lang': el => { S.setPref('lang', el.dataset.lang); S.setPref('langAuto', false); L = t(el.dataset.lang); ui.view = 'home'; render(); say(L.tagline); },
+  'set-lang': el => { obStop(); S.setPref('lang', el.dataset.lang); S.setPref('langAuto', false); L = t(el.dataset.lang); ui.view = 'home'; render(); say(L.tagline); },
   // No language picked: start in the phone's own language if it is Marathi or Hindi (else Hindi), and set it from the first clear sentence
-  'auto-lang': () => { S.setPref('lang', guessLang()); S.setPref('langAuto', true); L = t(lang()); ui.view = 'home'; render(); toast(L.langAutoOn); },
+  'auto-lang': () => { obStop(); S.setPref('lang', guessLang()); S.setPref('langAuto', true); L = t(lang()); ui.view = 'home'; render(); toast(L.langAutoOn); },
   home: () => { closeSheet(); ui.view = 'home'; render(); window.scrollTo({ top: 0 }); },
   edit: el => openEdit(el.dataset.id),
   open: el => { closeSheet(); ui.view = 'customer'; ui.cid = el.dataset.id; render(); window.scrollTo({ top: 0 }); },
@@ -3047,8 +3261,8 @@ const actions = {
     say(L.remindSay(list.length, list.reduce((a, x) => a + x.bal, 0)));
   },
   'weekly-later': () => { S.setPref('weeklyAt', Date.now() - WEEK + 86400000); render(); }, // ask again tomorrow
-  'login-tab': el => { ui.login = { tab: el.dataset.tab, mode: 'login', error: '', busy: false }; render(); },
-  'login-mode': el => { ui.login.mode = el.dataset.mode; ui.login.error = ''; render(); },
+  'login-tab': el => { obStop(); ui.login = { tab: el.dataset.tab, mode: 'login', error: '', busy: false }; render(); },
+  'login-mode': el => { obStop(); ui.login.mode = el.dataset.mode; ui.login.error = ''; render(); },
   // The server is unreachable (no internet, or not deployed yet): run the app as it was, offline, with the demo shop.
   'login-offline': () => {
     API.setSession({ token: null, expiresAt: new Date(Date.now() + 30 * 86400000).toISOString(), user: { role: 'shopkeeper', name: 'Demo', local: true },
@@ -3057,7 +3271,7 @@ const actions = {
     syncCatalog(); ui.login = { tab: 'shop', mode: 'login', error: '', busy: false }; ui.view = 'home';
     render(); say(L.tagline);
   },
-  'login-lang': el => { S.setPref('lang', el.dataset.lang); S.setPref('langAuto', false); L = t(el.dataset.lang); render(); },
+  'login-lang': el => { obStop(); S.setPref('lang', el.dataset.lang); S.setPref('langAuto', false); L = t(el.dataset.lang); render(); },
   'portal-lang': el => { S.setPref('lang', el.dataset.lang); S.setPref('langAuto', false); L = t(el.dataset.lang); render(); },
   'portal-ask': () => portalAsk(),
   'my-order': () => myOrderSheet(''),
@@ -3103,6 +3317,8 @@ const actions = {
   inventory: () => openInventory(),
   orders: () => openOrdersPage(),
   'toast-close': () => hideToast(),
+  'ob-start': el => obRun(el.dataset.first === '1'),
+  'ob-stop': () => obStop(),
   'ord-open': el => openOrder(el.dataset.id, false),
   'ord-yes': () => acceptOrder(false),
   'ord-no': () => declineOrder(),
@@ -3235,6 +3451,8 @@ syncCatalog();
 if (params.get('lang') && LANGS[params.get('lang')]) S.setPref('lang', params.get('lang'));
 render();
 setTimeout(loadInbox, 2500);
+// Munim ji was left on: on again as soon as the app opens (speaking waits for the first tap; listening needs no tap)
+if (munimPref() && role() && !API.expired() && V.canListen()) setTimeout(() => { if (role() && !munim.on) startMunim({ silent: true }); }, 1200);
 pingShop(true); // the shop shows online to its customers as soon as the app opens
 
 if ('serviceWorker' in navigator && location.protocol !== 'file:') {

@@ -546,6 +546,10 @@ Every 7 days the home screen offers to remind everyone who owes and hasn't been 
 
 Fully automatic sending (no tap) would need the WhatsApp Business Platform. It isn't used.
 
+### Getting started by voice
+
+No new API. The first screen's **मुनीम जी से बात करें** (and the login screen's **मुनीम जी से बोलकर लॉगिन करें**) runs a spoken flow on the phone: a one-line introduction, the language (`langFromReply`; nothing said → Hindi, stored as the `lang` preference), the role (`roleFromReply`), new or existing (`accountReply`), then each field with `nameFromReply`, `phoneIn` and `digitsIn` from app/js/parser.js. Names and numbers are read back for a yes; a new PIN is said twice and never read aloud. It then calls the same `/auth/...` routes as the form. After login, hands-free मुनीम जी is on and its on/off choice is kept on the phone (`bolokhata.munimPref`); customers ask their balance, a shop's balance or place an order with "मुनीम जी, …". A web page can't speak before the first tap, so the flow starts from that button; an Android app can start it on first launch.
+
 ### Hands-free: "मुनीम जी"
 
 A button on the home screen turns on hands-free mode. The app then listens continuously (Chrome's speech recognition restarted in a loop, the screen kept awake with the Wake Lock API) and acts only on sentences that contain the wake word:

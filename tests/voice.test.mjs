@@ -116,3 +116,15 @@ test('the language is picked from what is said', () => {
   // not sure yet: no telling words
   for (const t of ['मुनीम जी', 'सुनीता 500', '500', '']) assert.equal(detectLang(t), null, t);
 });
+
+test('getting started by voice: language, role, new or existing account, names and digits', async () => {
+  const { langFromReply, roleFromReply, accountReply, nameFromReply, digitsIn, phoneIn } = await import('../app/js/parser.js');
+  for (const [t, want] of [['मराठी', 'mr'], ['हिंदी में बात करो', 'hi'], ['English please', 'en'], ['इंग्लिश', 'en'], ['मला मराठी पाहिजे', 'mr'], ['हम्म', null], ['', null]]) assert.equal(langFromReply(t), want, t);
+  for (const [t, want] of [['मैं दुकानदार हूँ', 'shop'], ['shopkeeper', 'shop'], ['मी दुकानदार आहे', 'shop'], ['ग्राहक', 'customer'], ['customer', 'customer'], ['मी ग्राहक आहे', 'customer'], ['पता नहीं', null]]) assert.equal(roleFromReply(t), want, t);
+  for (const [t, want] of [['हाँ', 'have'], ['हाँ पहले से है', 'have'], ['हो', 'have'], ['login', 'have'], ['नहीं', 'new'], ['पहली बार', 'new'], ['नया खाता', 'new'], ['नाही', 'new'], ['मेरे पास कोड है', 'new'], ['हम्म', null]]) assert.equal(accountReply(t), want, t);
+  for (const [t, want] of [['मेरा नाम रवि पाटील है', 'रवि पाटील'], ['my name is ravi patil', 'Ravi Patil'], ['माझं नाव रवी पाटील आहे', 'रवी पाटील'], ['मेरी दुकान का नाम शर्मा किराना है', 'शर्मा किराना'], ['शर्मा किराना स्टोर', 'शर्मा किराना स्टोर']]) assert.equal(nameFromReply(t), want, t);
+  assert.equal(digitsIn('चार तीन दो एक'), '4321');
+  assert.equal(digitsIn('डबल पाँच छह सात'), '5567');
+  assert.equal(phoneIn('नऊ आठ सात सहा पाच चार तीन दोन एक शून्य'), '9876543210');
+  assert.equal(phoneIn('चार तीन दो एक'), null);
+});

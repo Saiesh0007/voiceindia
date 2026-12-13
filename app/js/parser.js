@@ -604,8 +604,8 @@ const DIGIT = new Map();
   ['six', 'chhah', 'chhe', 'cheh', 'saha', 'छह', 'छः', 'सहा'], ['seven', 'saat', 'सात'], ['eight', 'aath', 'आठ'],
   ['nine', 'nau', 'nao', 'नौ', 'नऊ']].forEach((words, d) => words.forEach(w => DIGIT.set(key(w), d)));
 
-/** A 10-digit Indian mobile number said or written in the sentence, or null. */
-export function phoneIn(text) {
+/** Every digit said or written, in order: "नौ आठ 76 डबल पाँच" → "987655". */
+export function digitsIn(text) {
   const toks = tokenize(text);
   let digits = '', repeat = 1;
   for (const t of toks) {
@@ -616,6 +616,11 @@ export function phoneIn(text) {
     const d = DIGIT.has(t.key) ? DIGIT.get(t.key) : NUM.has(t.key) && NUM.get(t.key) < 10 ? NUM.get(t.key) : null;
     if (d !== null) { digits += String(d).repeat(repeat); repeat = 1; }
   }
+  return digits;
+}
+/** A 10-digit Indian mobile number said or written in the sentence, or null. */
+export function phoneIn(text) {
+  let digits = digitsIn(text);
   if (digits.length === 12 && digits.startsWith('91')) digits = digits.slice(2);
   if (digits.length === 11 && digits.startsWith('0')) digits = digits.slice(1);
   return /^[6-9]\d{9}$/.test(digits) ? digits : null;
@@ -1041,6 +1046,51 @@ export function parseName(text, customers) {
   if (m.best) return { customer: m.best, candidates: [] };
   if (m.candidates.length) return { customer: null, candidates: m.candidates, newGuess };
   return { customer: null, candidates: [], newName: extractNewName(tokens, cls, new Set()) };
+}
+
+// ------------------------------------------------------------------ getting started by voice (मुनीम जी asks, one field at a time)
+const ROLE_SHOP = set(['dukandar', 'दुकानदार', 'दुकानदारी', 'dukaandar', 'dukan', 'dukaan', 'दुकान', 'दुकानवाला', 'दुकानवाले', 'dukanwala', 'shop', 'shopkeeper',
+  'owner', 'malik', 'मालिक', 'मालक', 'vyapari', 'व्यापारी', 'seller', 'kirana', 'किराना', 'किराणा', 'retailer', 'store', 'दुकानाचा', 'दुकानदाराचा']);
+const ROLE_CUST = set(['grahak', 'ग्राहक', 'customer', 'कस्टमर', 'costumer', 'गिऱ्हाईक', 'गिर्हाईक', 'girhaik', 'kharidar', 'खरीदार', 'buyer', 'gahak', 'गाहक']);
+const ACC_NEW = set(['new', 'naya', 'नया', 'नई', 'nayi', 'नए', 'pehli', 'पहली', 'first', 'register', 'रजिस्टर', 'nava', 'नवा', 'नवीन', 'navin', 'navi', 'नवी',
+  'pahilyanda', 'पहिल्यांदा', 'banana', 'बनाना', 'banao', 'बनाओ', 'create', 'activate', 'code', 'कोड', 'signup', 'sign']);
+const ACC_HAVE = set(['login', 'लॉगिन', 'लोगिन', 'purana', 'पुराना', 'pehle', 'पहले', 'already', 'existing', 'aadhi', 'आधी', 'आधीच', 'aadhich', 'bana', 'बना', 'बनाया', 'hai', 'है']);
+const NAME_FILL = set(['mera', 'मेरा', 'meri', 'मेरी', 'naam', 'नाम', 'name', 'my', 'is', 'hai', 'है', 'majha', 'माझं', 'माझे', 'माझा', 'माझी', 'naav', 'नाव', 'i', 'am',
+  'main', 'मैं', 'mai', 'हूँ', 'हूं', 'hun', 'hoon', 'hu', 'mi', 'मी', 'aahe', 'आहे', 'ka', 'का', 'ki', 'की', 'che', 'चे', 'chi', 'ची', 'cha', 'चा', 'dukan', 'दुकान',
+  'दुकानाचे', 'दुकानाचं', 'shop', 'the', 'its', "it's", 'ji', 'जी', 'okay', 'ok', 'ठीक', 'हाँ', 'हां', 'haan', 'हो', 'ho', 'to', 'तो', 'aur', 'और', 'called', 'of']);
+/** "मराठी", "English please", "हिंदी में" → 'mr' | 'en' | 'hi' | null */
+export function langFromReply(text) {
+  const keys = tokenize(text).map(t => t.key);
+  const hit = ['mr', 'en', 'hi'].filter(l => keys.some(k => LANG_WORDS[l].has(k)));
+  return hit.length === 1 ? hit[0] : null;
+}
+/** "मैं दुकानदार हूँ" → 'shop', "ग्राहक" → 'customer', unclear or both → null */
+export function roleFromReply(text) {
+  const keys = tokenize(text).map(t => t.key);
+  const shop = keys.some(k => ROLE_SHOP.has(k)), cust = keys.some(k => ROLE_CUST.has(k));
+  return shop === cust ? null : shop ? 'shop' : 'customer';
+}
+/** "पहले से है" / "हाँ" → 'have'; "नया", "पहली बार", "नहीं" → 'new'; else null */
+export function accountReply(text) {
+  const keys = tokenize(text).map(t => t.key);
+  if (keys.some(k => ACC_NEW.has(k))) return 'new';
+  const yn = parseYesNo(text);
+  if (yn === 'no') return 'new';
+  if (yn === 'yes' || keys.some(k => ACC_HAVE.has(k))) return 'have';
+  return null;
+}
+/** A name said on its own: "मेरा नाम रवि पाटील है" → "रवि पाटील", "my name is Ravi" → "Ravi". */
+export function nameFromReply(text) {
+  const words = String(text || '').replace(/[.,!?।"“”]/g, ' ').split(/\s+/).filter(Boolean);
+  const fill = w => NAME_FILL.has(key(w));
+  let a = 0, b = words.length;
+  while (a < b && fill(words[a])) a++;
+  while (b > a && fill(words[b - 1])) b--;
+  // "नाम रवि है": the name sits after the last "नाम/name/नाव" if one is inside
+  const mid = words.slice(a, b);
+  const at = mid.map(w => key(w)).lastIndexOf(key('नाम'));
+  const out = (at >= 0 ? mid.slice(at + 1) : mid).filter((w, i, arr) => !(i === arr.length - 1 && fill(w)));
+  return out.map(w => (/^[a-z]/.test(w) ? w[0].toUpperCase() + w.slice(1) : w)).join(' ').trim().slice(0, 80);
 }
 
 export { translit, key };

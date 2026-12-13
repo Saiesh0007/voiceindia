@@ -633,3 +633,26 @@ img.avatar.shop-logo { object-fit: cover; padding: 0; background: #fff; }
 .toast .toast-x { flex: none; width: 36px; height: 36px; margin: -4px -6px -4px 0; padding: 0; display: grid; place-items: center; border-radius: 12px; text-decoration: none; opacity: .75; }
 .toast .toast-x:hover, .toast .toast-x:focus-visible { opacity: 1; background: rgba(0, 0, 0, .06); }
 .side-badge.new { background: var(--pen); }
+
+/* ---- getting started by voice: मुनीम जी on the first screen and the login screen */
+.ob-start { display: flex; align-items: center; gap: 14px; width: 100%; margin: 14px 0 6px; padding: 14px 16px; border-radius: 20px; text-align: left;
+  background: var(--pen); color: #fff; box-shadow: var(--shadow-pen); }
+.ob-start.first { padding: 18px; margin: 18px 0 10px; }
+.ob-start .ob-mic { width: 52px; height: 52px; border-radius: 50%; background: rgba(255, 255, 255, .16); display: grid; place-items: center; flex: none; }
+.ob-start.first .ob-mic { width: 60px; height: 60px; animation: ob-pulse 1.8s ease-in-out infinite; }
+.ob-start .ob-txt { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.ob-start b { font: 800 19px/1.2 var(--display); }
+.ob-start small { font-size: 14px; line-height: 1.3; opacity: .9; }
+@keyframes ob-pulse { 0%, 100% { box-shadow: 0 0 0 0 rgba(255, 255, 255, .35); } 50% { box-shadow: 0 0 0 10px rgba(255, 255, 255, 0); } }
+.ob-panel { width: 100%; margin: 14px 0 8px; padding: 14px 16px; border-radius: 20px; background: var(--pen-tint); border: 2px solid var(--pen); text-align: left; }
+.ob-head { display: flex; align-items: center; gap: 10px; }
+.ob-head b { flex: 1; font: 800 18px/1.2 var(--display); color: var(--pen-dark); }
+.ob-panel .ob-mic { width: 40px; height: 40px; border-radius: 50%; background: var(--pen); color: #fff; display: grid; place-items: center; flex: none; }
+.ob-panel .ob-mic.live { background: var(--udhaar); animation: ob-pulse 1.2s ease-in-out infinite; }
+.ob-stop { padding: 6px 4px; }
+.ob-said { margin: 10px 0 4px; font-weight: 600; color: var(--ink); line-height: 1.4; }
+.ob-heard { margin: 0; color: var(--pen-dark); font-style: italic; min-height: 1.4em; }
+.portal-munim { margin: 12px 16px 0; }
+.portal-munim:empty { display: none; }
+@media (prefers-reduced-motion: reduce) { .ob-start.first .ob-mic, .ob-panel .ob-mic.live { animation: none; } }
+.portal-munim .munim-pill, .portal-munim .counter-bar { width: 100%; margin: 0; }
