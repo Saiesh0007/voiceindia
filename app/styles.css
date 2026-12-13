@@ -553,3 +553,15 @@ img.avatar.shop-logo { object-fit: cover; padding: 0; background: #fff; }
 .btn.later-btn { background: transparent; border-color: transparent; box-shadow: none; color: var(--muted); }
 .rcpt-line { display: flex; align-items: center; justify-content: center; gap: 6px; margin: 4px 0 2px;
   color: var(--jama); font-weight: 600; }
+
+/* ---- language: picked automatically from the voice */
+.lang-btn.auto { border-style: dashed; }
+.lang-btn.auto strong { display: inline-flex; align-items: center; gap: 8px; }
+.lang-auto-note { display: block; margin-top: 6px; color: var(--muted); }
+.lang-note { display: flex; align-items: center; gap: 8px; width: calc(100% - 32px); margin: 8px 16px 0; padding: 10px 14px; border-radius: 14px;
+  border: 1px solid var(--jama-line); background: var(--jama-tint); color: var(--jama-deep); font: inherit; font-weight: 600; text-align: left; cursor: pointer; }
+.lang-note span { flex: 1; }
+.lang-note b { text-decoration: underline; }
+.portal-ask { margin-top: 10px; }
+.portal-ask.listening { box-shadow: 0 0 0 6px var(--pen-tint); }
+.ask-hint { margin: 6px 0 0; text-align: center; font-size: .9em; }

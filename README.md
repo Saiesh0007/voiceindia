@@ -51,7 +51,9 @@ Other things you can say:
 
 | Say | What happens |
 |---|---|
-| *(button on home)* **“मुनीम जी” बोलकर बिना हाथ लगाए चलाएँ** | Hands-free mode. The app listens all day and acts only when it hears **"मुनीम जी"**: *"मुनीम जी, सुनीता 200 उधार"* opens the read-back card, *"हाँ"* saves it, no tap at all. Say only *"मुनीम जी"* and it answers *"जी, बोलिए?"*. *"मुनीम जी बंद करो"* turns it off. Everything else said at the counter is ignored |
+| *(button on home)* **“मुनीम जी” बोलकर बिना हाथ लगाए चलाएँ** | Hands-free mode. The app listens all day and acts only when it hears **"मुनीम जी"**: *"मुनीम जी, सुनीता 200 उधार"* opens the read-back card, *"हाँ"* saves it, no tap at all. Say only *"मुनीम जी"* and it answers *"जी, बोलिए?"* and listens right in its bar (no full-screen view). The task decides where to go: *"मुनीम जी, स्टॉक दिखाओ"*, *"प्रोफ़ाइल खोलो"*, *"उधार वाले दिखाओ"*, *"बिक्री दिखाओ"*, *"सुनीता का खाता खोलो"*, *"होम पर चलो"* open those screens. *"मुनीम जी बंद करो"* turns it off. Everything else said at the counter is ignored |
+| सुनीता को 5 पैकेट केचप, एक केचप 10 रुपये का | **₹50**, not ₹10: a price said for one item (हर, प्रति, एक का, वाला, के हिसाब से, प्रत्येकी, each, per) is multiplied by the quantity, and a new item is learned at ₹10 a packet. "कुल 50 रुपये" stays a total |
+| *(first screen)* **अपने-आप पहचानें** | No language picked: the first clear Hindi, Marathi or English sentence (spoken or typed, by the shopkeeper or a customer) sets the app's language. "भाषा पहचानी: मराठी · बदलें" stays on screen; Settings (or भाषा in the customer's app) changes it any time |
 | रमेश ने 500 जमा किए | Two customers are called Ramesh, so it asks **"कौन से रमेश?"** Answer "एक", "दो" or "दूधवाले" |
 | गणेश कुलकर्णी 100 उधार · Kavita Sharma 200 udhaar | Full names count. A surname that isn't the existing customer's makes a new customer (*Ganesh Kulkarni* is not *Ganesh Patil*). When the existing customer has no surname (*Kavita*), it asks which one and offers *"नया ग्राहक Kavita Sharma"*. The new customer keeps the whole name |
 | विकास का उधार लिख दो | No amount was heard, so it asks only **"कितने रुपये?"** |
@@ -147,7 +149,7 @@ Three kinds of account, all with their own login:
 | Who | Logs in with | Sees |
 |---|---|---|
 | **Shopkeepers** (many) | phone + 4–6 digit PIN, **once a day** (the session ends at midnight, India time) | their own shop: everything above |
-| **Customers** (many) | phone + PIN, after activating with a one-time code from any of their shops | every shop where they owe or have paid, with entries and a UPI pay button. A **green dot** next to a shop's name means the shopkeeper is logged in with the app open right now; **red** means not (with the words "दुकान ऑनलाइन" / "दुकान ऑफ़लाइन") |
+| **Customers** (many) | phone + PIN, after activating with a one-time code from any of their shops | every shop where they owe or have paid, with entries and a UPI pay button. A **green dot** next to a shop's name means the shopkeeper is logged in with the app open right now; **red** means not (with the words "दुकान ऑनलाइन" / "दुकान ऑफ़लाइन"). **बोलकर पूछें**: "मेरा कितना बाकी है?", or a shop's name to open it and hear its balance. A language picker, and the no-dues receipt for a cleared shop |
 | **Admin** (one) | username + password, at `/admin.html` | totals across shops, daily logins, shops; can disable an account or reset a PIN. Customer numbers are masked and no customer ledger is shown |
 
 The phone stays the main copy and keeps working offline. When a shopkeeper is logged in, every change is backed up to the server a moment later, and logging in on a new phone brings the ledger back. One phone never uploads one shop's ledger into another shop's account, and logging out clears the shop from the phone.
@@ -175,7 +177,7 @@ npm test                      # 13 API tests against the database
 node --test tests/parser.test.mjs tests/offscript.test.mjs
 ```
 
-There are 55 tests, including **177 off-script sentences** (plain English, messy Hinglish, fillers, wrong word order, unknown names, small talk) in [tests/offscript.test.mjs](tests/offscript.test.mjs). Seven check the no-dues receipt ([tests/receipt.test.mjs](tests/receipt.test.mjs)). The other 47 cover Hindi, Marathi, Hinglish and English sentences: number words, two customers with the same name, full names and surnames, the "मुनीम जी" wake word, quantities vs amounts, payment vs credit, self-corrections, several entries in one sentence, "who owes the most", items, quantities and prices, UPI soundbox matching, inventory by voice (stock in and out, setting a count, finished items, new items, never a person), stock and sales trends, yes/no replies and the demo data. The server has 13 API tests against a real database (`cd server && npm test`). CI also builds the Docker image and checks that it serves the app.
+There are 60 tests, including **177 off-script sentences** (plain English, messy Hinglish, fillers, wrong word order, unknown names, small talk) in [tests/offscript.test.mjs](tests/offscript.test.mjs). Seven check the no-dues receipt ([tests/receipt.test.mjs](tests/receipt.test.mjs)) and five the price said for one item, opening screens by voice and language detection ([tests/voice.test.mjs](tests/voice.test.mjs)). The other 47 cover Hindi, Marathi, Hinglish and English sentences: number words, two customers with the same name, full names and surnames, the "मुनीम जी" wake word, quantities vs amounts, payment vs credit, self-corrections, several entries in one sentence, "who owes the most", items, quantities and prices, UPI soundbox matching, inventory by voice (stock in and out, setting a count, finished items, new items, never a person), stock and sales trends, yes/no replies and the demo data. The server has 13 API tests against a real database (`cd server && npm test`). CI also builds the Docker image and checks that it serves the app.
 
 ## Project layout
 
@@ -193,6 +195,7 @@ app/                 the whole app (static files, no build step)
   js/recorder.js     the customer's recorded "हाँ"
   js/statement-pdf.js  images.js   the statement PDF; shrinking photos on the phone
   js/receipt.js      the no-dues receipt: which payment cleared the udhaar, its number
+  js/langdetect.js   which language a sentence is in (Hindi, Marathi, English)
   js/admin.js        the admin dashboard
   js/data.js         demo shop and item names
 server/              Node 22 API (node:http, pg): routes, auth, ledger, migrations, tests

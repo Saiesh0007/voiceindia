@@ -62,7 +62,7 @@ const PAAV = key('पाव');
 // Words that are numbers only when next to another number word or "rupees".
 const AMBIGUOUS_NUM = set(['do', 'so', 'saath', 'sath', 'one', 'char', 'sat', 'tis', 'bis', 'das', 'ath']);
 const JOIN = set(['and', 'aur']);
-const CURRENCY = set(['rupaye', 'rupaiye', 'rupay', 'rupaya', 'rupye', 'rupees', 'rupee', 'rs', 'rupiya', 'रुपये', 'रुपए', 'रुपया', 'रूपये', 'रुपयांचे', 'रुपयांची', 'inr']);
+const CURRENCY = set(['rupaye', 'rupaiye', 'rupay', 'rupaya', 'rupye', 'rupees', 'rupee', 'rs', 'rupiya', 'रुपये', 'रुपए', 'रुपया', 'रूपये', 'रुपयांचे', 'रुपयांची', 'रुपयांचा', 'रुपयाचा', 'रुपयाची', 'रुपयाचे', 'inr']);
 const UNIT = set(['kilo', 'kg', 'kilogram', 'kgs', 'gram', 'gm', 'grams', 'litre', 'liter', 'ltr', 'packet', 'paket', 'pkt', 'packets',
   'dozen', 'darjan', 'piece', 'pieces', 'pc', 'bori', 'bag', 'bottle', 'botal', 'किलो', 'लीटर', 'लिटर', 'पैकेट', 'पाकीट', 'दर्जन', 'डझन',
   'ग्राम', 'बोतल', 'बाटली', 'नग', 'पुडा', 'पुड़िया', 'ml', 'millilitre', 'ग्रॅम', 'पीस', 'किलोग्राम']);
@@ -82,7 +82,7 @@ const PAYMENT = set(['cleared', 'clear', 'settled', 'settle', 'chukta', 'चु�
   'mil', 'मिल', 'prapt', 'प्राप्त', 'jama', 'jamaa', 'जमा', 'payment', 'paid', 'pay', 'chukaya', 'chukaye', 'chuka', 'चुकाया', 'चुकाए', 'wapas', 'vapas',
   'waapas', 'वापस', 'lautaye', 'लौटाए', 'mile', 'mila', 'मिले', 'मिला', 'bhare', 'bharle', 'भरे', 'भरले', 'parat', 'परत', 'received', 'returned']);
 const GIVE = set(['diye', 'diya', 'die', 'de', 'dedi', 'dediye', 'दिए', 'दिये', 'दिया', 'दे', 'dile', 'दिले', 'dila', 'दिला', 'gave', 'given']);
-const TAKE = set(['liya', 'liye', 'lie', 'लिया', 'लिए', 'liye', 'gaya', 'ghetle', 'ghetla', 'घेतले', 'घेतला', 'nele', 'नेले', 'uthaya', 'उठाया', 'took', 'bought']);
+const TAKE = set(['liya', 'liye', 'lie', 'लिया', 'लिए', 'liye', 'gaya', 'ghetle', 'ghetla', 'घेतले', 'घेतला', 'nele', 'नेले', 'uthaya', 'उठाया', 'took', 'bought', 'ordered', 'order', 'purchased', 'purchase', 'buy', 'buys', 'bought', 'takes']);
 const AGENT = set(['ne', 'ने']);
 // "Sunita ka 500 aa gaya" (money came), with no items in the sentence
 const ARRIVED = set(['a', 'aaya', 'aaye', 'aayi', 'aagaya', 'aagaye', 'आया', 'आए', 'आई', 'आ', 'aale', 'आले', 'आला']);
@@ -118,6 +118,24 @@ const PRAPT = set(['prapt', 'praapt', 'प्राप्त', 'credited', 'म�
 const UPI_APP = set(['paytm', 'पेटीएम', 'phonepe', 'phone', 'फोनपे', 'फ़ोनपे', 'फोन', 'bharatpe', 'भारतपे', 'gpay', 'googlepay', 'google', 'गूगल',
   'upi', 'यूपीआई', 'amazonpay', 'amazon', 'mobikwik', 'freecharge', 'bhim', 'भीम', 'soundbox']);
 // "पारले जी का भाव 10 रुपये", "नया सामान पोहा 50 रुपये किलो"
+// A price for one unit, not the bill: "हर केचप 10 रुपये", "10 rupees each", "10 रुपये वाला", "प्रति पैकेट", "प्रत्येकी", "एकाचा"
+const EACH = set(['each', 'per', 'apiece', 'har', 'हर', 'harek', 'हरेक', 'hareek', 'prati', 'प्रति', 'pratyek', 'प्रत्येक', 'pratyeki', 'प्रत्येकी',
+  'wala', 'vala', 'wali', 'vali', 'wale', 'vale', 'वाला', 'वाली', 'वाले', 'वाल्या', 'ekaca', 'एकाचा', 'एकाची', 'एकाचे', 'एका', 'darane', 'दराने']);
+const TOTALW = set(['kul', 'कुल', 'total', 'ekun', 'एकूण', 'milakar', 'मिलाकर', 'milake', 'मिलाके', 'altogether', 'overall']);
+// Opening a screen by voice: "स्टॉक दिखाओ", "प्रोफ़ाइल खोलो", "सेटिंग्स", "उधार वाले दिखाओ", "होम पर चलो"
+const OPENW = set(['dikhao', 'dikha', 'dikhaiye', 'dikhana', 'दिखाओ', 'दिखा', 'दिखाइए', 'दिखाना', 'दिखाओ', 'kholo', 'khol', 'kholiye', 'खोलो', 'खोल',
+  'खोलिए', 'खोलना', 'open', 'show', 'dakhva', 'दाखवा', 'दाखव', 'ughda', 'उघडा', 'उघड', 'chalo', 'चलो', 'jao', 'जाओ', 'go', 'page', 'पेज',
+  'screen', 'स्क्रीन', 'dekho', 'देखो', 'dekhna', 'देखना', 'bagha', 'बघा', 'see', 'display', 'le', 'ले', 'taka', 'टाका']);
+const PAGEW = {
+  settings: set(['setting', 'settings', 'सेटिंग', 'सेटिंग्स', 'सेटिंग्ज', 'सेटिंग्स', 'setings']),
+  profile: set(['profile', 'प्रोफ़ाइल', 'प्रोफाइल', 'प्रोफाईल', 'प्रोफ़ाईल', 'logo', 'लोगो', 'jankari', 'जानकारी', 'mahiti', 'माहिती', 'details', 'pata', 'पता', 'address', 'एड्रेस']),
+  inventory: set(['stock', 'स्टॉक', 'स्टाक', 'inventory', 'इन्वेंटरी', 'इनवेंटरी', 'godam', 'गोदाम', 'saman', 'samaan', 'सामान', 'maal', 'माल']),
+  dues: set(['udhaarwale', 'udharwale', 'उधारवाले', 'bakidar', 'बाकीदार', 'baki', 'बाकी', 'udhaar', 'udhar', 'उधार', 'dues', 'due', 'बकाया', 'bakaya', 'reminder', 'रिमाइंडर']),
+  home: set(['home', 'होम', 'mukhya', 'मुख्य', 'main', 'वापस', 'wapas', 'vapas', 'back', 'शुरुआत'])
+};
+const SHOPW = set(['dukaan', 'dukan', 'दुकान', 'shop', 'store']);
+const KHATAW = set(['khata', 'खाता', 'खाते', 'account', 'page', 'पेज', 'details']);
+const LISTW = set(['list', 'लिस्ट', 'yadi', 'यादी', 'suchi', 'सूची']);
 const PRICE = set(['rate', 'ret', 'रेट', 'bhav', 'bhaav', 'भाव', 'daam', 'dam', 'दाम', 'kimat', 'keemat', 'कीमत', 'किंमत', 'price', 'mrp', 'dar', 'दर']);
 const NEWW = set(['naya', 'नया', 'nayi', 'नई', 'नवीन', 'navin', 'navi', 'नवी', 'new']);
 const ITEMW = set(['saman', 'samaan', 'सामान', 'item', 'vastu', 'वस्तू', 'वस्तु', 'product', 'maal', 'माल', 'cheez', 'चीज़', 'चीज']);
@@ -144,7 +162,7 @@ const ARRIVEW = set(['a', 'आ', 'aaya', 'aaye', 'aayi', 'aya', 'aye', 'आय�
 const KHATAM = set(['khatam', 'khatm', 'खत्म', 'ख़त्म', 'sampla', 'sample', 'संपला', 'संपले', 'संपली', 'finished']);
 const SOON = set(['wali', 'wala', 'wale', 'वाली', 'वाला', 'वाले', 'hone', 'होने', 'soon', 'almost', 'about']);
 const SALE = set(['bikta', 'bikti', 'bikte', 'बिकता', 'बिकती', 'बिकते', 'bika', 'biki', 'bike', 'बिका', 'बिकी', 'बिके', 'bikri', 'बिक्री', 'sale', 'sales', 'sold', 'vikri', 'विक्री', 'vikla', 'विकला', 'विकले',
-  'chala', 'चला', 'trend', 'ट्रेंड']);
+  'chala', 'चला', 'trend', 'ट्रेंड', 'trends', 'report', 'रिपोर्ट', 'रिपोर्ट']);
 const LEAST = set(['kam', 'कम', 'least', 'sabsekam', 'kami', 'कमी']);
 const WEEK = set(['hafta', 'hafte', 'हफ़्ते', 'हफ्ते', 'हफ़्ता', 'हफ्ता', 'week', 'saptah', 'सप्ताह', 'aathvada', 'आठवडा', 'आठवड्यात']);
 const MONTH = set(['mahina', 'mahine', 'महीना', 'महीने', 'month', 'mahinyat', 'महिन्यात', 'महिना']);
@@ -203,7 +221,7 @@ const STOP = set(['ka', 'ki', 'ke', 'ko', 'ne', 'se', 'par', 'pe', 'me', 'mein',
   'money', 'paisa', 'paise', 'पैसा', 'पैसे', 'haal', 'hal', 'हाल', 'everyone', 'everybody', 'all', 'that', 'this', 'last', 'show', 'tell',
   'customer', 'customers', 'grahak', 'ग्राहक', 'hello', 'hi', 'hey', 'namaste', 'नमस्ते', 'namaskar', 'नमस्कार', 'test', 'testing', 'mic',
   'check', 'account', 'online', 'back', 'dues', 'due', 'his', 'her', 'their', 'mein', 'bechi', 'becha', 'beche', 'sang', 'sanga',
-  'thank', 'thanks', 'you', 'band', 'बंद', 'kuch', 'कुछ', 'tray', 'ट्रे', 'dabba', 'डब्बा', 'box', 'peti', 'पेटी', 'goods', 'worth', 'record',
+  'thank', 'thanks', 'you', 'wants', 'want', 'needs', 'need', 'asked', 'got', 'get', 'costs', 'cost', 'priced', 'it', 'its', 'are', 'be', 'with', 'one', 'each', 'per', 'packets', 'band', 'बंद', 'kuch', 'कुछ', 'tray', 'ट्रे', 'dabba', 'डब्बा', 'box', 'peti', 'पेटी', 'goods', 'worth', 'record',
   'mark', 'open', 'kholo', 'खोलो', 'apna', 'pura', 'poora', 'पूरा', 'ahet', 'aahet', 'आहेत', 'jhalya', 'झाल्या', 'jhali', 'झाली', 'nikli', 'निकली', 'nikle', 'निकले', 'set', 'सेट', 'bheji', 'भेजी', 'bheje', 'भेजे', 'bheja', 'भेजा',
   'yanche', 'यांचे', 'yancha', 'यांचा', 'yanna', 'यांना', 'tyanchi', 'tyanna', 'navavar', 'नावावर', 'navane', 'नावाने', 'nav', 'नाव',
   'sagle', 'sagla', 'sagalyanna', 'सगळ्यांना', 'सगळे', 'pathva', 'पाठवा', 'pathav', 'पाठव', 'mala', 'मला', 'mujhe', 'मुझे', 'humko',
@@ -236,7 +254,7 @@ export function setCatalog(custom = []) {
 const NOT_NAME = (k) => STOP.has(k) || CREDIT.has(k) || PAYMENT.has(k) || GIVE.has(k) || TAKE.has(k) || QUESTION.has(k) ||
   SUMMARY.has(k) || REMIND.has(k) || UNDO.has(k) || CURRENCY.has(k) || UNIT.has(k) || ITEM_BY_KEY.has(k) || YES.has(k) || NO.has(k) ||
   NUM.has(k) || MULT.has(k) || FRAC.has(k) || JOIN.has(k) || SUPER.has(k) || OLDEST.has(k) || CORRECTION.has(k) || CONNECT.has(k) ||
-  FILLER.has(k) || PRAPT.has(k) || UPI_APP.has(k) || PRICE.has(k) || NEWW.has(k) || ITEMW.has(k) || UNIT.has(k) ||
+  FILLER.has(k) || PRAPT.has(k) || UPI_APP.has(k) || PRICE.has(k) || EACH.has(k) || TOTALW.has(k) || NEWW.has(k) || ITEMW.has(k) || UNIT.has(k) ||
   STOCK_IN.has(k) || STOCK_OUT.has(k) || STOCKW.has(k) || LEFTW.has(k) || KHATAM.has(k) || CASH.has(k) || STOCKQ.has(k) || SALE.has(k) || WEEK.has(k) || MONTH.has(k) || PHONEW.has(k) || COUNTERW.has(k) ||
   DOUBLE.has(k) || TRIPLE.has(k) || Object.values(LANG_WORDS).some(w => w.has(k));
 
@@ -504,22 +522,29 @@ function nameRun(tokens, cls, from, step, taken) {
 }
 
 /** Items the shop hasn't taught yet, said with a unit: "2 packet Hide and Seek". */
-function unknownItems(tokens, cls, groups, taken, customerKnown, knownIdx, stocky = false) {
+function unknownItems(tokens, cls, groups, taken, customerKnown, knownIdx, stocky = false, eachish = false) {
   const out = [];
   for (const g of groups) {
-    if (!g.unit || knownIdx.has(g.end + 1)) continue; // "4 पाकीट पारले जी": the unit already has its item
-    let run = nameRun(tokens, cls, g.end + 1, 1, taken);
+    // "5 केचप, 10 रुपये के हिसाब से": with a price of one said, a bare count before a word is a quantity too
+    const bare = !g.unit && eachish && customerKnown && !g.currency && g.value > 1 && g.value <= 50;
+    if (!g.unit && !bare) continue;
+    let after = bare ? g.end : g.end + 1;
+    if (tokens[after] && tokens[after].key === 'of') after++; // "5 packets of ketchup"
+    if (knownIdx.has(after)) continue; // "4 पाकीट पारले जी": the unit already has its item
+    let run = nameRun(tokens, cls, after, 1, taken);
     // the name before the quantity: "सुनीता चीनी 2 किलो", or stock talk "पोहा 10 किलो आया"
-    if (!run.length && (customerKnown || stocky)) run = nameRun(tokens, cls, g.start - 1, -1, taken);
+    if (!run.length && !bare && (customerKnown || stocky)) run = nameRun(tokens, cls, g.start - 1, -1, taken);
     if (!run.length) continue;
     run.forEach(i => taken.add(i));
+    const name = prettyName(run.map(i => tokens[i]));
+    if (out.some(o => key(o.newItem.name) === key(name.name))) continue; // the same item said again ("हर केचप")
     out.push({ newItem: prettyName(run.map(i => tokens[i])), start: run[0], end: run[run.length - 1] + 1 });
   }
   return out;
 }
 
 /** Tie quantities ("4 packet", "do kilo", "6") and "50 ka" to each item. */
-function itemLines(tokens, cls, groups, found) {
+function itemLines(tokens, cls, groups, found, eachish = false) {
   const used = new Set();
   const unitAt = i => (tokens[i] ? UNIT_CANON.get(tokens[i].key) || null : null);
   const isCur = i => tokens[i] && (tokens[i].key === '₹' || CURRENCY.has(tokens[i].key));
@@ -530,9 +555,12 @@ function itemLines(tokens, cls, groups, found) {
   for (const f of found) {
     const line = { ...(f.id ? { id: f.id } : { newItem: f.newItem }), qty: null, unit: null, worth: null, start: f.start };
     const free = groups.filter(g => !used.has(g));
-    let g = free.find(x => worthBefore(x, f.start)) || free.find(x => worthAfter(x, f.end));
+    const unitBefore = x => x.unit && (x.end + 1 === f.start || (x.end + 2 === f.start && tokens[x.end + 1].key === 'of'));
+    // "5 पैकेट केचप 10 रुपये का एक": with a price of one said, "5 पैकेट" is the quantity, not "₹10 worth"
+    const countBefore = x => unitBefore(x) || (!x.unit && !x.currency && x.end === f.start && x.value <= 50);
+    let g = eachish && free.find(countBefore) ? null : free.find(x => worthBefore(x, f.start)) || free.find(x => worthAfter(x, f.end));
     if (g) { line.worth = g.value; used.add(g); lines.push(line); continue; }
-    g = free.find(x => (x.unit ? x.end + 1 === f.start : x.end === f.start && !x.currency && x.value <= 50))
+    g = free.find(x => (x.unit ? unitBefore(x) : x.end === f.start && !x.currency && x.value <= 50))
       || free.find(x => x.start === f.end && (x.unit || (!x.currency && x.value <= 20)));
     if (g) { line.qty = g.value; line.unit = g.unit ? unitAt(g.end) : null; used.add(g); }
     lines.push(line);
@@ -622,19 +650,28 @@ function parseSimple(text, customers) {
   // ("सामान" and "add" also count as credit words, but not in stock talk)
   const creditWord = keys.some(k => CREDIT.has(k) && !ITEMW.has(k) && k !== key('add'));
   const stocky = (has(ARRIVEW) || has(STOCKW) || has(STOCK_OUT) || has(LEFTW)) && !creditWord && !has(PAYMENT) && !has(GIVE) && !has(TAKE);
-  const fresh = priceWords ? [] : unknownItems(tokens, cls, groups, taken, !!(match.best || match.candidates.length > 1), knownIdx, stocky);
-  const { lines, used: qtyGroups } = itemLines(tokens, cls, groups, known.concat(fresh));
+  const personish = !!(match.best || match.candidates.length > 1 || has(DATIVE) || has(AGENT));
+  const hisabSe = keys.some((k, i) => (k === 'hisab' || k === 'hisob') && keys[i + 1] === 'se');
+  const eachish = has(EACH) || hisabSe || (has(PRICE) && personish) || (groups.length > 2 && groups.some(g => g.value === 1 && !g.currency));
+  const fresh = priceWords && !personish ? [] : unknownItems(tokens, cls, groups, taken, !!(match.best || match.candidates.length > 1), knownIdx, stocky, eachish);
+  const { lines, used: qtyGroups } = itemLines(tokens, cls, groups, known.concat(fresh), eachish);
   const items = [...new Set(known.map(f => f.id))];
 
-  const amountGroup = pickAmount(groups.filter(g => !qtyGroups.has(g)));
+  const freeG = groups.filter(g => !qtyGroups.has(g));
+  // "5 पैकेट केचप, एक केचप 10 रुपये का": the lone "एक" is "one of them", and 10 is its price
+  const oneG = freeG.length > 1 ? freeG.find(g => g.value === 1 && !g.currency) : null; // "एक केचप", "एक पैकेट"
+  const amountGroup = pickAmount(oneG ? freeG.filter(g => g !== oneG) : freeG);
   const amount = amountGroup ? amountGroup.value : null;
+  const eachSaid = has(EACH) || hisabSe || !!oneG || (has(PRICE) && personish);
+  const unitLines = lines.filter(l => l.qty !== null && !l.worth);
+  const eachLine = eachSaid && amountGroup && !has(TOTALW) && unitLines.length === 1 ? unitLines[0] : null;
   const newName = match.candidates.length ? null : extractNewName(tokens, cls, taken);
 
   // intent
   let credit = 3 * count(CREDIT), payment = 3 * count(PAYMENT);
   const give = has(GIVE), take = has(TAKE);
   // "I gave Vikas 150" / "maine diya": the shopkeeper gave, so it's credit
-  if (give) { if (has(DATIVE) || has(ME)) credit += 2; else payment += 2; }
+  if (give) { if (has(DATIVE) || has(ME) || lines.some(l => l.qty !== null && !l.worth)) credit += 2; else payment += 2; }
   if (!lines.length && has(ARRIVED)) payment += 3;
   if (keys.some((k, i) => REDUCE.has(k) || (k === 'kam' && /^kar|^kij/.test(keys[i + 1] || '')))) payment += 4;
   if (has(UPI_APP) && (match.best || match.candidates.length > 1)) payment += 2; // "Mohan ji ne GPay kiya 500"
@@ -666,11 +703,24 @@ function parseSimple(text, customers) {
   const noPerson = !customer && match.candidates.length < 2;
   const person = customer || match.candidates.length > 1 || newName;
   const langHit = Object.keys(LANG_WORDS).find(l => has(LANG_WORDS[l]));
+  const opens = has(OPENW) || has(LISTW);
+  const words = keys.filter(k => k && !FILLER.has(k) && !STOP.has(k) && !GENITIVE.has(k)).length;
+  let pageTo = null;
+  if (!groups.length && !has(PAYMENT) && !has(REMIND)) {
+    if ((customer || match.candidates.length > 1) && opens && (has(KHATAW) || words <= 2) && !lines.length) pageTo = 'customer';
+    else if (noPerson && !known.length) {
+      const pg = ['settings', 'profile', 'inventory', 'dues', 'home'].find(k => has(PAGEW[k]));
+      if (pg && (opens || words <= 1) && !(pg === 'dues' && !opens)) pageTo = pg;
+      else if (!pg && opens && has(SHOPW)) pageTo = 'profile';
+    }
+  }
   // Any "<name> ka number …" is about the phone, never an amount; a short number is asked again.
   if (has(PHONEW) && person) { intent = 'set_phone'; explicit = true; phone = phoneIn(text); }
   else if (langHit && noPerson && !groups.length && (has(SPEAKW) || tokens.length <= 2)) { intent = 'set_lang'; explicit = true; langTo = langHit; }
   else if (has(COUNTERW) && noPerson && !groups.length) { intent = 'counter'; explicit = true; mode = has(OFFW) ? 'off' : 'on'; }
   else if (has(MUNIMW) && !groups.length && keys.every(k => !k || MUNIMW.has(k) || MUNIM_FILL.has(k) || ONW.has(k) || OFFW.has(k))) { intent = 'munim'; explicit = true; mode = has(OFFW) ? 'off' : 'on'; }
+  // a screen by name: "स्टॉक दिखाओ", "दुकान की प्रोफ़ाइल खोलो", "सुनीता का खाता खोलो"
+  else if (pageTo && !stockOut) { intent = pageTo === 'customer' ? 'check_balance' : 'open_page'; explicit = true; if (pageTo !== 'customer') mode = pageTo; }
   // Inventory without a sale: take stock out, set the count, or mark an item finished. Never with a person in the sentence.
   else if (stockOut) { intent = 'stock_out'; explicit = true; }
   else if (stockSet) {
@@ -726,7 +776,7 @@ function parseSimple(text, customers) {
     amount,
     customer: customer || null,
     candidates: customer ? [] : match.candidates,
-    newName: customer || match.candidates.length || ['top_due', 'upi_received', 'set_price', 'ask_price', 'stock_in', 'stock_out', 'stock_set', 'cash_sale', 'sales_trend', 'stock_query', 'set_lang', 'counter', 'munim'].includes(intent) ? null : newName,
+    newName: customer || match.candidates.length || ['top_due', 'upi_received', 'set_price', 'ask_price', 'stock_in', 'stock_out', 'stock_set', 'cash_sale', 'sales_trend', 'stock_query', 'set_lang', 'counter', 'munim', 'open_page'].includes(intent) ? null : newName,
     items,
     lines,
     confidence: Math.min(1, Math.round(confidence * 100) / 100),
@@ -735,6 +785,9 @@ function parseSimple(text, customers) {
     transcript: String(text || '').trim()
   };
   if (stockLines) out.lines = stockLines;
+  // the number was the price of one: the bill is quantity × price (5 × ₹10 = ₹50), not ₹10
+  const perUnit = eachLine && ['add_credit', 'cash_sale'].includes(intent);
+  if (perUnit) { eachLine.each = amount; out.amount = null; }
   if (mode) out.mode = mode;
   if (newGuess && !customer && match.candidates.length) out.newGuess = newGuess;
   if (price) out.price = price;
@@ -752,7 +805,7 @@ function parseSimple(text, customers) {
     numbers: groups.map(g => ({
       said: tokens.slice(g.start, g.end).map(t => t.raw).join(' ') + (g.unit && tokens[g.end] ? ' ' + tokens[g.end].raw : ''),
       value: g.value,
-      role: g === amountGroup ? 'amount' : qtyGroups.has(g) || g.unit ? 'qty' : 'other'
+      role: g === amountGroup ? (perUnit ? 'each' : 'amount') : qtyGroups.has(g) || g.unit ? 'qty' : 'other'
     })),
     signals: {
       credit: hits(CREDIT).concat(take ? hits(TAKE) : []).concat(give && (has(DATIVE) || has(ME)) ? hits(GIVE) : []),
@@ -864,7 +917,14 @@ function splitEntries(text, customers) {
     const head = firstReal(toks);
     const startsFix = head && CORRECTION.has(head.key);
     const prevEndsFix = prev && CORRECTION.has(prev[prev.length - 1].key);
-    const person = hasPerson(parseSimple(toks.map(t => t.raw).join(' '), customers));
+    const sp = parseSimple(toks.map(t => t.raw).join(' '), customers);
+    // "…5 पैकेट केचप लिया, एक केचप 10 रुपये का": "केचप" again is the item, not a new customer
+    const onlyNew = sp.newName && !sp.customer && sp.candidates.length < 2;
+    // words that were an item (not a person) earlier in the sentence
+    const seen = new Set(groups.flatMap(g => parseSimple(g.map(t => t.raw).join(' '), customers).lines)
+      .filter(l => l.newItem).flatMap(l => l.newItem.name.split(/\s+/).map(w => key(w))));
+    const itemAgain = onlyNew && (toks.some(t => EACH.has(t.key) || PRICE.has(t.key)) || sp.newName.name.split(/\s+/).some(w => seen.has(key(w))));
+    const person = hasPerson(sp) && !itemAgain;
     if (!prev || (person && !startsFix && !prevEndsFix)) groups.push(toks.slice());
     else prev.push(...toks);
   }
@@ -902,7 +962,7 @@ export function parseCommand(text, customers) {
 
 /** Pick the best parse among recogniser alternatives (N-best list). */
 export function parseBest(alternatives, customers) {
-  const rank = { multi: 4, set_phone: 3, remind_one: 3, set_lang: 2, counter: 2, munim: 2, upi_received: 3, set_price: 2, ask_price: 2, stock_in: 3, stock_out: 3, stock_set: 3, cash_sale: 3, sales_trend: 2, stock_query: 2, add_credit: 3, add_payment: 3, check_balance: 2, daily_summary: 2, top_due: 2, send_reminders: 2, undo: 2, unknown: 0 };
+  const rank = { open_page: 2, multi: 4, set_phone: 3, remind_one: 3, set_lang: 2, counter: 2, munim: 2, upi_received: 3, set_price: 2, ask_price: 2, stock_in: 3, stock_out: 3, stock_set: 3, cash_sale: 3, sales_trend: 2, stock_query: 2, add_credit: 3, add_payment: 3, check_balance: 2, daily_summary: 2, top_due: 2, send_reminders: 2, undo: 2, unknown: 0 };
   let best = null, bestScore = -1, bestIdx = 0;
   const heard = [];
   alternatives.filter(Boolean).forEach((t, i) => {

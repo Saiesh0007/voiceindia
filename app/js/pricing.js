@@ -45,6 +45,8 @@ const round2 = n => Math.round(n * 100) / 100;
 export function priceLines(lines, catalog) {
   const out = (lines || []).map(l => {
     if (l.worth) return { ...l, price: null, total: l.worth };
+    // a price said for one unit ("5 packet ketchup, 10 rupees each"): quantity × that price
+    if (l.each) return { ...l, price: l.each, total: round2((l.qty === null || l.qty === undefined ? 1 : l.qty) * l.each) };
     const item = l.id ? catalog[l.id] : null;
     if (!item || item.price === null || item.price === undefined) return { ...l, price: null, total: null };
     let qty = l.qty;

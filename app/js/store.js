@@ -24,7 +24,7 @@ export function persist() {
 /** Replace the whole ledger with a copy from the server (keeps this phone's preferences unless given). */
 export function replaceState(next, shopId) {
   // Keep this phone's settings, but only the ones it actually has: a missing one falls back to the default.
-  const keep = Object.fromEntries(Object.entries({ lang: get().lang, voiceReplies: get().voiceReplies, consent: get().consent }).filter(([, v]) => v !== undefined && v !== null));
+  const keep = Object.fromEntries(Object.entries({ lang: get().lang, langAuto: get().langAuto, voiceReplies: get().voiceReplies, consent: get().consent }).filter(([, v]) => v !== undefined && v !== null));
   state = { ...seedState(), customers: [], entries: [], sales: [], stock: {}, items: [], prices: {}, reminded: {}, remindAmt: {}, unmatched: [], seq: 0,
     ...next, ...keep, shopId }; // this phone's own settings (its language above all) win over the server copy
   for (const [k, v] of Object.entries({ remindAmt: {}, unmatched: [], items: [], prices: {}, reminded: {}, stock: {}, sales: [] })) if (!state[k]) state[k] = v;
@@ -48,7 +48,7 @@ export function get() { return state || load(); }
 
 export function resetDemo() {
   const old = get();
-  const keep = Object.fromEntries(Object.entries({ lang: old.lang, voiceReplies: old.voiceReplies, consent: old.consent, shopId: old.shopId }).filter(([, v]) => v !== undefined && v !== null));
+  const keep = Object.fromEntries(Object.entries({ lang: old.lang, langAuto: old.langAuto, voiceReplies: old.voiceReplies, consent: old.consent, shopId: old.shopId }).filter(([, v]) => v !== undefined && v !== null));
   const phones = Object.fromEntries((old.customers || []).filter(c => c.phone).map(c => [c.id, c.phone]));
   state = { ...seedState(), ...keep };
   state.customers = state.customers.map(c => (phones[c.id] ? { ...c, phone: phones[c.id] } : c));

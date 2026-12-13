@@ -13,7 +13,7 @@ jobs:
         with:
           node-version: 22
       - name: Parser tests
-        run: node --test tests/parser.test.mjs tests/offscript.test.mjs tests/receipt.test.mjs
+        run: node --test tests/parser.test.mjs tests/offscript.test.mjs tests/receipt.test.mjs tests/voice.test.mjs
       - name: Docker image builds and serves the app
         run: |
           docker compose up -d --build

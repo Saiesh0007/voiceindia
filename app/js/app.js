@@ -12,6 +12,8 @@ import * as R from './recorder.js';
 import * as API from './api.js';
 import { shrinkImage } from './images.js';
 import { lastClearing, clears, receiptNo } from './receipt.js';
+import { detectLang } from './langdetect.js';
+import { key as tkey } from './translit.js';
 
 const $ = sel => document.querySelector(sel);
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -149,6 +151,7 @@ function viewOnboard() {
     <h2>अपनी भाषा चुनें · Choose your language</h2>
     <p class="sub">भाषा बाद में बदल सकते हैं</p>
     ${langs}
+    <button class="lang-btn auto" data-act="auto-lang"><strong>${icon('mic', 20, 2.2)} अपने-आप पहचानें</strong><small>बोलकर · Detect from my voice</small></button>
     <button class="lang-btn soon" disabled aria-disabled="true"><strong>தமிழ் · বাংলা</strong><small>जल्द · soon</small></button>
     <p class="privacy">${icon('lock', 18)} हिसाब सिर्फ़ इसी फ़ोन में रहता है · Your ledger stays on this phone</p>
   </div>`;
@@ -179,6 +182,7 @@ function viewHome() {
         <button class="icon-btn" data-act="settings" aria-label="${esc(L.settings)}">${icon('gear', 22)}</button>
       </div>
     </header>
+    ${langNote()}
     ${munimBar(true)}
     ${counter.on ? `<button class="counter-bar" data-act="counter"><span class="rec"></span><span class="txt"><b>${esc(L.counter)}</b><span id="counter-text">${esc(L.counterHint)}…</span></span>${icon('stop', 22)}</button>` : ''}
     ${weekly ? `<div class="weekly-card" role="status"><div class="txt"><b>${esc(L.weeklyTitle)}</b>
@@ -284,6 +288,7 @@ function viewReminders() {
   else if (q) { const c = S.customer(q[ui.remind.idx]); btn = `<button class="btn whatsapp full" data-act="send-next">${icon('send', 22)}${esc(L.next(nm(c), ui.remind.idx + 1, q.length))}</button>`; }
   else btn = `<button class="btn whatsapp full" data-act="send-start" ${chosen.length ? '' : 'disabled'}>${icon('send', 22)}${esc(L.send(chosen.length))}</button>`;
   return `<div class="sub-top"><button class="back" data-act="home" aria-label="${esc(L.back)}">${icon('back', 26)}</button><h1>${esc(L.remindersTitle)}</h1></div>
+    ${munimBar(false)}
     <section class="section" style="padding-top:6px">
       <p class="sub" style="margin:0 4px 12px;color:var(--muted)">${esc(L.remindHint)}</p>
       ${due.length ? `<ul class="card list">${rows}</ul>` : `<div class="card empty">${esc(L.noDue)}</div>`}
@@ -589,6 +594,7 @@ async function startCommand() {
   });
   if (my !== flow.token) return;
   if (res.error) { hideListen(); return listenError(res.error); }
+  autoLang(res.alternatives[0]);
   return understood(parseBest(res.alternatives, S.get().customers), my, res.alternatives[0]);
 }
 /** Show what was understood, then act on it: the same for a mic press and for "मुनीम जी, …". */
@@ -703,6 +709,7 @@ function handleParsed(p, via) {
       flow.pending = { purpose: 'cash', type: 'credit', lines: p.lines.map(l => ({ ...l })), items: p.items.slice(), amount: p.amount, transcript: p.transcript, via, cid: null, newName: null, candidates: [] };
       return proceed();
     case 'stock_query': flow.failures = 0; return stockQuery(p);
+    case 'open_page': flow.failures = 0; return openPage(p.mode);
     case 'sales_trend': flow.failures = 0; return openTrends(p.mode.period, true, p.mode.least);
     case 'set_price': flow.failures = 0; return askSetPrice(p.price);
     case 'ask_price': flow.failures = 0; return sayPrice(p.price.id);
@@ -817,6 +824,8 @@ function allOutOfStock(p) {
 }
 /** An item the shop hasn't taught yet: ask its price, or learn it from the amount said. */
 function itemToAsk(p) {
+  // a price said for one ("5 पैकेट केचप, एक 10 रुपये का"): learn ₹10 a packet, the bill is 5 × ₹10
+  for (const l of (p.lines || [])) if (!l.id && l.newItem && !l.skip && l.each) learnItem(l, l.each, p);
   const unknown = (p.lines || []).filter(l => !l.id && l.newItem && !l.skip);
   if (!unknown.length) return null;
   if (p.amount !== null && p.amount !== undefined && !p.fromBill) {
@@ -1264,11 +1273,66 @@ function savePhone() {
 }
 function switchLang(to) {
   if (!LANGS[to]) return;
-  S.setPref('lang', to);
+  S.setPref('lang', to); S.setPref('langAuto', false);
   L = t(to);
   closeSheet();
   render();
   toast(L.langNow); say(L.langNow);
+}
+
+/** The phone's own language as a first guess while nothing is picked: Marathi or Hindi, else Hindi. */
+function guessLang() {
+  const ls = (navigator.languages && navigator.languages.length ? navigator.languages : [navigator.language || '']).map(x => String(x).toLowerCase());
+  for (const x of ls) { if (x.startsWith('mr')) return 'mr'; if (x.startsWith('hi')) return 'hi'; }
+  return 'hi';
+}
+/**
+ * No language picked yet: the first sentence that clearly sounds Hindi, Marathi or English sets it,
+ * once. Settings (or the language buttons) change it any time after.
+ */
+function autoLang(text) {
+  if (!S.get().langAuto) return;
+  const to = detectLang(text);
+  if (!to) return;
+  S.setPref('langAuto', false);
+  if (to !== lang()) { S.setPref('lang', to); L = t(to); }
+  ui.langNote = to;
+  render();
+  toast(L.langDetected(LANGS[to].label));
+}
+// After a language was detected: a note that stays on screen, to change it if it was wrong
+function langNote() {
+  if (!ui.langNote || !LANGS[ui.langNote]) return '';
+  return `<button class="lang-note" data-act="lang-note">${icon('check', 16, 2.6)}<span>${esc(L.langDetected(LANGS[ui.langNote].label))}</span><b>${esc(L.langChange)}</b></button>`;
+}
+// The customer asks by voice: "मेरा कितना बाकी है", "शर्मा किराना में कितना", "रसीद"
+async function portalAsk() {
+  if (!V.canListen()) { toast(L.noSpeech, 'warn'); return; }
+  V.stopSpeaking();
+  const btn = $('[data-act="portal-ask"]');
+  if (btn) btn.classList.add('listening');
+  toast(L.askListening);
+  const res = await V.listen(lang(), { maxMs: 9000 });
+  if (btn) btn.classList.remove('listening');
+  if (res.error) { if (res.error !== 'aborted') { toast(L.heardNothing, 'warn'); say(L.heardNothing); } return; }
+  autoLang(res.alternatives[0]);
+  return answerCustomer(res.alternatives);
+}
+async function answerCustomer(alts) {
+  const p = ui.portal || {}, shops = p.shops || [];
+  const keys = new Set(alts.join(' ').split(/\s+/).map(w => tkey(w)).filter(k => k && k.length > 2));
+  const named = shops.find(sh => [sh.name, sh.latin].filter(Boolean).join(' ').split(/\s+/).some(w => { const k = tkey(w); return k.length > 2 && keys.has(k); }));
+  const wantsReceipt = alts.some(a => /रसीद|पावती|receipt|rasid|raseed|pavti/i.test(a));
+  if (named) {
+    await openPortalShop(named.id);
+    const d = ui.portal.detail;
+    if (!d) return;
+    if (wantsReceipt && d.balance <= 0) return portalReceipt();
+    return say(L.custShopSay(lang() === 'en' ? d.shop.latin || d.shop.name : d.shop.name, d.balance));
+  }
+  if (wantsReceipt && p.open && p.detail && p.detail.balance <= 0) return portalReceipt();
+  if (p.open && p.detail) return say(L.custShopSay(lang() === 'en' ? p.detail.shop.latin || p.detail.shop.name : p.detail.shop.name, p.detail.balance));
+  return say(L.custSay(p.totalDue || 0, shops.filter(x => x.balance > 0).length));
 }
 
 
@@ -1442,6 +1506,7 @@ function viewProfile() {
   const name = lang() === 'en' ? s.shop.latin || s.shop.name : s.shop.name;
   const has = d.lat !== null && d.lat !== undefined;
   return `<div class="sub-top"><button class="back" data-act="home" aria-label="${esc(L.back)}">${icon('back', 26)}</button><h1>${esc(L.profileTitle)}</h1></div>
+    ${munimBar(false)}
     <section class="profile">
       <div class="pf-photo card">
         ${d.photo ? `<img src="${esc(d.photo)}" alt="${esc(L.pfPhoto)}">` : `<label class="pf-empty" for="pf-photo">${icon('file', 28)}<span>${esc(L.pfAddPhoto)}</span></label>`}
@@ -1594,10 +1659,16 @@ function viewPortal() {
       <div class="who">${esc(L.youOwe)}</div>
       <div class="big num ${p.totalDue ? '' : 'zero'}">${p.totalDue ? money(p.totalDue) : esc(L.settledLbl)}</div>
       <button class="btn secondary full" data-act="portal-listen">${icon('speaker', 22)}${esc(L.listen)}</button>
+      <button class="btn primary full portal-ask" data-act="portal-ask">${icon('mic', 22, 2.2)}${esc(L.askBtn)}</button>
+      <p class="sub ask-hint">${esc(L.askHint)}</p>
     </section>
+    ${langNote()}
     ${p.error ? `<p class="login-err" role="alert" style="margin:12px 16px">${esc(p.error)}</p>` : ''}
     <section class="section"><div class="list-head"><h2>${esc(L.myShops)}</h2><span>${shops.length}</span></div>
       ${shops.length ? `<ul class="card list">${rows}</ul>` : `<div class="card empty">${esc(L.noShops)}</div>`}</section>
+    <section class="section" id="portal-lang"><div class="list-head"><h2>${esc(L.language)}</h2></div>
+      <div class="seg three" role="group">${Object.entries(LANGS).map(([k, v]) => `<button aria-pressed="${!S.get().langAuto && lang() === k}" data-act="portal-lang" data-lang="${k}">${esc(v.label)}</button>`).join('')}</div>
+      ${S.get().langAuto ? `<small class="lang-auto-note">${esc(L.langAutoNote)}</small>` : ''}</section>
   </div>`;
 }
 function viewPortalShop() {
@@ -1809,6 +1880,8 @@ function stopMunim(quiet) {
   if (!quiet) say(L.munimOff);
 }
 // "मुनीम जी" heard: act on the rest of the sentence, or answer "जी?" and listen for the task.
+// No full-screen listening view: the bar shows what was heard and the task decides where to go
+// (an entry, the stock page, the profile, sales, a customer's khata…).
 async function munimWake(alts) {
   const customers = S.get().customers;
   const whole = parseBest(alts, customers);
@@ -1816,7 +1889,7 @@ async function munimWake(alts) {
   const rest = alts.map(wakeSplit).filter(w => w && w.rest.length > 1).map(w => w.rest);
   if (rest.length) {
     const p = parseBest(rest, customers);
-    if (p.intent !== 'unknown') { V.chime('ok'); raceStart(); const my = ++flow.token; showListen(); return understood(p, my, rest[0]); }
+    if (p.intent !== 'unknown') return munimAct(p, rest[0]);
   }
   return munimListen();
 }
@@ -1824,7 +1897,34 @@ async function munimListen() {
   V.chime('ok'); V.vibrate(30);
   setMunimText(L.munimYes);
   await say(L.munimYes);
-  return startCommand();
+  if (!munim.on) return;
+  const res = await V.listen(lang(), { maxMs: 10000, onInterim: x => setMunimText('“' + x + '”') });
+  if (!munim.on) return;
+  if (res.error) { setMunimText(L.munimHint); return; }
+  const alts = res.alternatives.map(a => (wakeSplit(a) ? wakeSplit(a).rest : a)).filter(Boolean);
+  if (!alts.length) { setMunimText(L.munimHint); return; }
+  const p = parseBest(alts, S.get().customers);
+  if (p.intent === 'munim') return p.mode === 'off' ? stopMunim() : undefined;
+  return munimAct(p, alts[0]);
+}
+function munimAct(p, said) {
+  flow.token++;
+  setMunimText('“' + (p.transcript || said) + '”');
+  autoLang(p.transcript || said);
+  if (p.intent === 'unknown') { toast(L.notUnderstood, 'warn'); return say(L.notUnderstood); } // never the typing box: hands stay free
+  V.chime('ok'); raceStart();
+  handleParsed(p, 'voice');
+}
+// ---- a screen by voice: "स्टॉक दिखाओ", "प्रोफ़ाइल खोलो", "सेटिंग्स", "उधार वाले दिखाओ", "होम"
+function openPage(pg) {
+  closeSheet();
+  if (pg === 'inventory') openInventory();
+  else if (pg === 'profile') openProfile();
+  else if (pg === 'dues') openReminders(false);
+  else if (pg === 'settings') { ui.view = 'home'; render(); openSettings(); }
+  else { ui.view = 'home'; render(); window.scrollTo({ top: 0 }); }
+  const m = L.pageSay[pg] || L.pageSay.home;
+  toast(m); return say(m);
 }
 async function counterLoop() {
   if (counter.looping) return;
@@ -2384,6 +2484,7 @@ function openType(prefill) {
 function submitTyped(text) {
   if (!text || !text.trim()) return;
   closeSheet(true);
+  autoLang(text);
   const parsed = parseBest([text.trim()], S.get().customers);
   setTimeout(() => handleParsed(parsed, 'type'), 200);
 }
@@ -2437,9 +2538,9 @@ function openEdit(id) {
 // ---- settings
 function openSettings() {
   const s = S.get();
-  const langs = Object.entries(LANGS).map(([k, v]) => `<button aria-pressed="${s.lang === k}" data-act="s-lang" data-lang="${k}">${esc(v.label)}</button>`).join('');
+  const langs = Object.entries(LANGS).map(([k, v]) => `<button aria-pressed="${!s.langAuto && s.lang === k}" data-act="s-lang" data-lang="${k}">${esc(v.label)}</button>`).join('');
   openSheet(`<h2>${esc(L.settings)}</h2>
-    <div class="field"><span>${esc(L.language)}</span><div class="seg three" role="group">${langs}</div></div>
+    <div class="field"><span>${esc(L.language)}</span><div class="seg three" role="group">${langs}</div>${s.langAuto ? `<small class="lang-auto-note">${esc(L.langAutoNote)}</small>` : ''}</div>
     <label class="field"><span>${esc(L.shopName)}</span><input class="input" id="s-shop" value="${esc(s.shop.name)}" autocomplete="off"></label>
     <label class="field"><span>${esc(L.upiId)}</span><input class="input" id="s-upi" value="${esc(s.shop.upi)}" placeholder="${esc(L.upiPlaceholder)}" inputmode="email" spellcheck="false" autocomplete="off"></label>
     <div class="toggle"><span>${esc(L.voiceReplies)}</span><button class="switch" role="switch" aria-checked="${s.voiceReplies}" data-act="s-voice" aria-label="${esc(L.voiceReplies)}"></button></div>
@@ -2455,7 +2556,9 @@ function openSettings() {
 
 // ---------------------------------------------------------------- events
 const actions = {
-  'set-lang': el => { S.setPref('lang', el.dataset.lang); L = t(el.dataset.lang); ui.view = 'home'; render(); say(L.tagline); },
+  'set-lang': el => { S.setPref('lang', el.dataset.lang); S.setPref('langAuto', false); L = t(el.dataset.lang); ui.view = 'home'; render(); say(L.tagline); },
+  // No language picked: start in the phone's own language if it is Marathi or Hindi (else Hindi), and set it from the first clear sentence
+  'auto-lang': () => { S.setPref('lang', guessLang()); S.setPref('langAuto', true); L = t(lang()); ui.view = 'home'; render(); toast(L.langAutoOn); },
   home: () => { closeSheet(); ui.view = 'home'; render(); window.scrollTo({ top: 0 }); },
   edit: el => openEdit(el.dataset.id),
   open: el => { closeSheet(); ui.view = 'customer'; ui.cid = el.dataset.id; render(); window.scrollTo({ top: 0 }); },
@@ -2547,7 +2650,14 @@ const actions = {
     syncCatalog(); ui.login = { tab: 'shop', mode: 'login', error: '', busy: false }; ui.view = 'home';
     render(); say(L.tagline);
   },
-  'login-lang': el => { S.setPref('lang', el.dataset.lang); L = t(el.dataset.lang); render(); },
+  'login-lang': el => { S.setPref('lang', el.dataset.lang); S.setPref('langAuto', false); L = t(el.dataset.lang); render(); },
+  'portal-lang': el => { S.setPref('lang', el.dataset.lang); S.setPref('langAuto', false); L = t(el.dataset.lang); render(); },
+  'portal-ask': () => portalAsk(),
+  'lang-note': () => {
+    ui.langNote = null;
+    if (role() === 'customer') { render(); const el = $('#portal-lang'); if (el) el.scrollIntoView({ behavior: 'smooth' }); return; }
+    render(); openSettings();
+  },
   logout: () => doLogout(),
   invite: el => inviteCustomer(el.dataset.id),
   'invite-send': () => { if (flow.invite) window.open(`https://wa.me/91${flow.invite.phone}?text=${encodeURIComponent(flow.invite.msg)}`, '_blank', 'noopener'); },
@@ -2614,7 +2724,7 @@ const actions = {
     S.setShop({ name: shop, latin: shop === s.shop.name ? s.shop.latin : shop, upi: $('#s-upi').value.trim() });
     S.setPref('voiceReplies', $('[data-act="s-voice"]').getAttribute('aria-checked') === 'true');
     S.setPref('consent', $('[data-act="s-consent"]').getAttribute('aria-checked') === 'true');
-    if (flow.settingsLang) S.setPref('lang', flow.settingsLang);
+    if (flow.settingsLang) { S.setPref('lang', flow.settingsLang); S.setPref('langAuto', false); }
     flow.settingsLang = null;
     closeSheet(); render();
   },

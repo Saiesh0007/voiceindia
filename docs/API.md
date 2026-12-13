@@ -14,7 +14,7 @@ The REST API behind Bolo Khata, for building another client such as a Flutter ap
 4. [Customer](#customer) · `/me`
 5. [Admin](#admin) · `/admin`
 6. [The ledger format used by sync](#the-ledger-format-used-by-sync)
-7. [Features built in the app, from this data](#features-built-in-the-app-from-this-data): the account statement and its PDF, the no-dues receipt, the weekly reminder prompt, hands-free "मुनीम जी", full names, inventory by voice, the shop's online dot
+7. [Features built in the app, from this data](#features-built-in-the-app-from-this-data): the account statement and its PDF, the no-dues receipt, the weekly reminder prompt, hands-free "मुनीम जी" and opening screens by voice, a price said for one item, language from the voice, full names, inventory by voice, the shop's online dot
 8. [Notes for a Flutter app](#notes-for-a-flutter-app)
 
 ---
@@ -344,6 +344,7 @@ All under `/me`, with a **customer** token. These routes show every shop whose c
 - `paid` is the total of the customer's payments at that shop.
 - To offer UPI payment, build `upi://pay?pa=<upi>&pn=<shop name>&am=<balance>&cu=INR` when `upi` is set.
 - `online` is `true` while the shopkeeper is logged in with the app open (see [`POST /shop/ping`](#online-status-the-green-dot-customers-see)). Show a **green** dot next to the shop's name when it is `true` and a **red** one when it is `false`, always with words too ("दुकान ऑनलाइन" / "दुकान ऑफ़लाइन"), never colour alone. `seenAt` is the last check-in, or `null` after logout. Refresh the list once a minute while it is on screen.
+- The customer's app also has **बोलकर पूछें** (ask by voice): "मेरा कितना बाकी है?" answers the total; naming a shop ("शर्मा किराना में कितना बाकी है") opens it and says its balance; "रसीद" on a cleared shop gives the no-dues receipt. And a language picker (भाषा).
 - When `balance` is ₹0 or less and the entries contain the payment that cleared the udhaar, offer the [no-dues receipt](#the-no-dues-receipt-बेबाकी-रसीद).
 - `logo` (in the list) and `photo`, `address`, `lat`, `lng` (on the shop's page) come from the shop profile. The list leaves out the photo to stay light. Show the map and a directions button when `lat`/`lng` are set, and the address on its own otherwise.
 
@@ -529,13 +530,43 @@ A button on the home screen turns on hands-free mode. The app then listens conti
 
 1. **Find the wake word** in each recognised sentence: `मुनीम` or `मुनिम`, or the Latin spellings `munim`/`muneem`, optionally followed by `जी`/`ji`/`g`. The rest of the sentence after it is the task. The web app's version is `wakeSplit()` in [app/js/parser.js](../app/js/parser.js).
 2. **On/off by voice:** if the whole sentence is only the name plus on/off words ("मुनीम जी बंद करो", "munim ji chalu karo"), turn the mode off or on.
-3. **Name and task in one breath** ("मुनीम जी, सुनीता 200 उधार"): handle the rest exactly like a mic press: read back, wait for "हाँ", save.
-4. **Name alone:** chime, say "जी, बोलिए?" and listen once for the task.
-5. **Anything without the name is ignored**, so ordinary talk at the counter never becomes an entry. Nothing is saved without "हाँ".
+3. **Name and task in one breath** ("मुनीम जी, सुनीता 200 उधार"): handle the rest exactly like a mic press: read back, wait for "हाँ", save. No full-screen listening view opens: the मुनीम जी bar shows what was heard.
+4. **Name alone:** chime, say "जी, बोलिए?" and listen once for the task, again in the bar, not the full-screen view.
+5. **The task decides where to go.** Entries, payments and stock changes work as usual. A screen can be asked for by name (intent `open_page`):
+
+| Said (Hindi / Marathi / English) | Opens |
+|---|---|
+| स्टॉक दिखाओ · इन्वेंटरी खोलो · सामान की लिस्ट · माल दाखवा · show inventory | the stock page |
+| प्रोफ़ाइल खोलो · मेरी दुकान दिखाओ · दुकानाची माहिती दाखवा · open profile | the shop profile |
+| उधार वाले दिखाओ · बाकी दिखाओ | everyone with udhaar due (the reminders page) |
+| सेटिंग्स खोलो · settings | Settings |
+| होम पर चलो · go back home | home |
+| सुनीता का खाता खोलो | that customer's page, and says the balance |
+| बिक्री दिखाओ · sales report · इस हफ्ते की बिक्री | sales and trends |
+| आज का हिसाब · कौन सा सामान कम है · सबसे ज्यादा किसका बाकी है | today's summary, low stock, top dues |
+
+   Not understood: it says so and keeps listening (never the typing box, so hands stay free).
+6. **Anything without the name is ignored**, so ordinary talk at the counter never becomes an entry. Nothing is saved without "हाँ".
 
 Counter mode (listening for the UPI soundbox) shares the same listening loop; both can be on.
 
 In Flutter, `speech_to_text` with `listenMode: ListenMode.dictation` and a restart on `onStatus == 'done'` gives the same loop while the app is open. Background listening needs a foreground service on Android and an on-device wake-word model.
+
+### A price said for one item
+
+"सुनीता को 5 पैकेट केचप, एक केचप 10 रुपये का" is **₹50** (5 × ₹10), not ₹10. The parser marks the line with `each: 10` and leaves the entry's `amount` empty, so the bill is worked out as quantity × price. The words that mark a price for one:
+
+- Hindi: हर, हरेक, प्रति, एक का / एक की ("एक केचप 10 रुपये का", "एक पैकेट 10 रुपये"), वाला / वाली ("10 रुपये वाला"), के हिसाब से, दाम / कीमत / भाव / रेट with a customer in the sentence
+- Marathi: प्रत्येकी, एकाचा, "एक केचप 10 रुपयांचा", दराने
+- English: each, per, apiece, "the price of each ketchup is 10 rupees"
+
+"कुल 50 रुपये" (total) keeps 50 as the bill. With no marker, a number after items is still the total ("2 पैकेट बोर्बन 60 रुपये" is ₹60 for both). A new item is learned at the price of one in the unit said (₹10 a packet). The read-back shows "5 पैकेट केचप × ₹10 = ₹50", and "कैसे समझा?" labels the number "एक का दाम".
+
+### Language from the voice
+
+On the first screen, besides हिंदी / मराठी / English, there is **"अपने-आप पहचानें" (detect from my voice)**. With it, the app starts in the phone's own language if that is Marathi or Hindi (Hindi otherwise) and stores `langAuto: true`. The first sentence that clearly sounds Hindi, Marathi or English (spoken to the mic, to मुनीम जी, typed, or asked by a customer in their app) sets the language once. "भाषा पहचानी: मराठी · बदलें" stays on screen, and the language can be changed any time in Settings (shopkeeper) or under भाषा in the customer's app.
+
+Detection is by telling words, not script, because Hindi and Marathi share Devanagari and Chrome's Hindi recogniser writes English words in Devanagari ("पेड", "रुपीज़"). For example है, किया, कितना → Hindi; आहे, केले, किती, दाखवा and endings like -च्या, -ांनी → Marathi; the, paid, how much → English. Names and numbers carry no weight, and a sentence with no telling words or a tie decides nothing. The logic is in [app/js/langdetect.js](../app/js/langdetect.js).
 
 ### Full names and surnames
 
