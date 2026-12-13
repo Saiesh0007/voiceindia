@@ -544,3 +544,12 @@ img.avatar.shop-logo { object-fit: cover; padding: 0; background: #fff; }
 .presence-line.on { color: #15803D; }
 .presence-line.off { color: var(--muted); }
 @media (forced-colors: active) { .presence { forced-color-adjust: none; border: 1px solid CanvasText; } }
+
+/* ---- no-dues receipt (बेबाकी रसीद) */
+.cleared-mark { width: 64px; height: 64px; margin: 4px auto 10px; border-radius: 50%; display: grid; place-items: center;
+  background: var(--jama-tint); color: var(--jama); }
+.sheet-body .cleared-mark + h2 { text-align: center; }
+.sheet-body .cleared-mark ~ .sub { text-align: center; }
+.btn.later-btn { background: transparent; border-color: transparent; box-shadow: none; color: var(--muted); }
+.rcpt-line { display: flex; align-items: center; justify-content: center; gap: 6px; margin: 4px 0 2px;
+  color: var(--jama); font-weight: 600; }

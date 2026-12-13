@@ -11,6 +11,7 @@ import * as V from './voice.js';
 import * as R from './recorder.js';
 import * as API from './api.js';
 import { shrinkImage } from './images.js';
+import { lastClearing, clears, receiptNo } from './receipt.js';
 
 const $ = sel => document.querySelector(sel);
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -249,6 +250,9 @@ function viewCustomer() {
       ${bal > 0 ? `<div class="since">${esc(L.since(days || 0))}${r !== null ? ' · ' + esc(r === 0 ? L.remindedToday : L.remindedAgo(r)) : ''}</div>
       <button class="btn whatsapp full" data-act="remind-one" data-id="${c.id}">${icon('send', 22)}${esc(L.remindSingle)}</button>
       <button class="btn secondary full pdf-btn" data-act="share-pdf" data-id="${c.id}">${icon('file', 20)}${esc(L.pdfBtn)}</button>` : ''}
+      ${bal <= 0 && hasClearing(c.id) ? `<div class="rcpt-line">${icon('check', 18, 2.6)}${esc(L.rcptReady)}</div>
+      <button class="btn whatsapp full rcpt-btn" data-act="rcpt-wa" data-id="${c.id}">${icon('send', 22)}${esc(L.rcptWa)}</button>
+      <button class="btn secondary full rcpt-pdf-btn" data-act="rcpt-pdf" data-id="${c.id}">${icon('file', 20)}${esc(L.rcptPdf)}</button>` : ''}
       <button class="btn secondary full invite-btn" data-act="invite" data-id="${c.id}">${icon('lock', 20)}${esc(L.inviteBtn)}</button>
     </section>
     <section class="section">
@@ -307,18 +311,37 @@ function upiLink(amount) {
  */
 const STATEMENT_MAX = 10; // the latest entries; older ones become the previous balance, so the message stays readable
 // One statement, two outputs: the WhatsApp text below and the PDF (statement-pdf.js).
-function buildStatement(c, bal) {
+function buildStatement(c, bal, mode) {
   const s = S.get();
   const cl = c.lang && t(c.lang) ? c.lang : lang();
+  const shopPhone = ((API.session() || {}).user || {}).phone;
+  return assembleStatement({
+    cl, list: s.entries.filter(e => e.cid === c.id), bal, mode,
+    shop: cl === 'en' ? s.shop.latin || s.shop.name : s.shop.name, name: cl === 'en' ? c.latin || c.name : c.name,
+    noBase: String(c.id), phone: c.phone ? fmtPhone(c.phone) : '', shopPhone: shopPhone ? fmtPhone(shopPhone) : '',
+    upi: s.shop.upi || '', logo: profile().logo, address: profile().address
+  });
+}
+/**
+ * The statement both outputs are made from. mode 'receipt' is the no-dues receipt: the udhaar that
+ * the last clearing payment closed, up to and including that payment (null if nothing was ever cleared).
+ */
+function assembleStatement({ cl, list, bal, mode, shop, name, noBase, phone, shopPhone, upi, logo, address }) {
   const LL = t(cl);
-  const shop = cl === 'en' ? s.shop.latin || s.shop.name : s.shop.name;
-  const name = cl === 'en' ? c.latin || c.name : c.name;
-  const list = s.entries.filter(e => e.cid === c.id).sort((x, y) => x.at - y.at);
-  let run = 0, start = 0;
-  list.forEach((e, i) => { const before = run; run += e.type === 'credit' ? e.amount : -e.amount; if (before <= 0 && run > 0) start = i; });
-  const shown = list.slice(start).slice(-STATEMENT_MAX); // since the balance last went from clear to owing
-  const credits = shown.filter(e => e.type === 'credit').reduce((x, e) => x + e.amount, 0);
-  const paid = shown.filter(e => e.type === 'payment').reduce((x, e) => x + e.amount, 0);
+  list = list.slice().sort((x, y) => new Date(x.at) - new Date(y.at));
+  let shown, rc = null;
+  if (mode === 'receipt') {
+    rc = lastClearing(list);
+    if (!rc) return null;
+    shown = list.slice(rc.start, rc.idx + 1).slice(-STATEMENT_MAX);
+    bal = rc.balAt;
+  } else {
+    let run = 0, start = 0;
+    list.forEach((e, i) => { const before = run; run += e.type === 'credit' ? Number(e.amount) : -Number(e.amount); if (before <= 0 && run > 0) start = i; });
+    shown = list.slice(start).slice(-STATEMENT_MAX); // since the balance last went from clear to owing
+  }
+  const credits = shown.filter(e => e.type === 'credit').reduce((x, e) => x + Number(e.amount), 0);
+  const paid = shown.filter(e => e.type === 'payment').reduce((x, e) => x + Number(e.amount), 0);
   const opening = Math.round((bal - credits + paid) * 100) / 100;
   const signed = n => (n < 0 ? '−' : '') + money(n);
   const itemName_ = id => { const it = cat()[id]; return it ? it.name[cl] || it.name.hi : id; };
@@ -329,23 +352,50 @@ function buildStatement(c, bal) {
     return l.price && l.total !== null && l.total !== undefined && l.qty !== null && l.qty !== undefined
       ? `${what} × ${money(l.price)} = ${money(l.total)}` : what;
   };
-  const shopPhone = ((API.session() || {}).user || {}).phone;
-  const now = new Date();
-  const no = `BK-${String(c.id).toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 8)}-${String(now.getFullYear()).slice(2)}${String(now.getMonth() + 1).padStart(2, '0')}${String(now.getDate()).padStart(2, '0')}`;
+  const now = rc ? new Date(rc.entry.at) : new Date();
+  const no = rc ? receiptNo(rc.entry)
+    : `BK-${noBase.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 8)}-${String(now.getFullYear()).slice(2)}${String(now.getMonth() + 1).padStart(2, '0')}${String(now.getDate()).padStart(2, '0')}`;
   const rows = shown.map(e => ({
-    at: e.at, type: e.type, via: e.via, amount: e.amount,
+    at: new Date(e.at).getTime(), type: e.type, via: e.via, amount: Number(e.amount),
     details: e.type === 'payment' ? [] : e.lines && e.lines.length ? e.lines.map(item_) : (e.items || []).length ? [e.items.map(itemName_).join(', ')] : []
   }));
-  return {
-    lang: cl, LL, shop, name, no, now, rows, opening, credits, paid, bal, signed, logo: profile().logo, address: profile().address,
-    phone: c.phone ? fmtPhone(c.phone) : '', shopPhone: shopPhone ? fmtPhone(shopPhone) : '', upi: s.shop.upi || '',
+  const st = {
+    lang: cl, LL, shop, name, no, now, rows, opening, credits, paid, bal, signed, logo, address,
+    phone, shopPhone, upi: rc ? '' : upi,
     dateText: `${shortDate(now.getTime(), cl)} ${now.getFullYear()}`,
     labels: {
-      title: LL.billTitle, no: LL.billNo, date: LL.billDate, customer: LL.billCustomer, shopPhone: LL.billShopPhone,
+      title: rc ? LL.rcptTitle : LL.billTitle, no: LL.billNo, date: LL.billDate, customer: LL.billCustomer, shopPhone: LL.billShopPhone,
       opening: LL.billOpening, credit: LL.stmtCredit, paid: LL.stmtPaid, totalCredit: LL.billTotalCredit, totalPaid: LL.billTotalPaid,
-      due: LL.billDue, pay: LL.billPay, footer: LL.billFooter, colDate: LL.pdfColDate, colDetails: LL.pdfColDetails, note: LL.pdfNote
+      due: LL.billDue, pay: LL.billPay, footer: LL.billFooter, colDate: LL.pdfColDate, colDetails: LL.pdfColDetails, note: rc ? LL.rcptKeep : LL.pdfNote
     }
   };
+  if (rc) {
+    st.receipt = { amount: Number(rc.entry.amount), owed: rc.owed, at: now.getTime(), via: rc.entry.via, paidOn: LL.rcptPaidOn(`${st.dateText}, ${clock(now)}`) };
+    st.labels.stamp = LL.rcptStamp;
+  }
+  return st;
+}
+const clock = d => d.toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit', hour12: true }).replace(/\s?(am|pm)/i, (m, p) => ' ' + p.toLowerCase());
+// The no-dues receipt as WhatsApp text: short, with the number and the date, so it works as proof.
+const hasClearing = cid => !!lastClearing(S.get().entries.filter(e => e.cid === cid).sort((x, y) => x.at - y.at));
+function receiptText(st) {
+  const LL = st.LL, r = st.receipt, rule = '──────────────';
+  return [
+    LL.billGreeting(st.name),
+    `*${st.shop}*`,
+    `*${LL.rcptTitle}* · ${LL.billNo} ${st.no}`,
+    `${LL.billCustomer}: ${st.name}${st.phone ? ` (${st.phone})` : ''}`,
+    st.shopPhone ? `${LL.billShopPhone}: ${st.shopPhone}` : '',
+    rule,
+    `${LL.rcptOwed}: ${money(r.owed)}`,
+    `${LL.stmtPaid}${r.via === 'upi' ? ' (UPI)' : ''}: ${money(r.amount)}`,
+    r.paidOn,
+    `*${LL.billDue}: ${st.signed(st.bal)}*`,
+    rule,
+    `✅ ${LL.rcptStamp}`,
+    LL.rcptKeep,
+    LL.billFooter
+  ].filter(Boolean).join('\n');
 }
 function reminderText(c, bal) {
   const st = buildStatement(c, bal), LL = st.LL, signed = st.signed;
@@ -374,23 +424,28 @@ function reminderText(c, bal) {
 
 // The same statement as a PDF, shared straight to WhatsApp (or saved where sharing files isn't supported).
 let pdfBusy = false;
-async function sharePdf(c) {
-  if (pdfBusy) return;
-  pdfBusy = true;
+async function sharePdf(c, mode) {
   const bal = S.balance(c.id);
-  const st = buildStatement(c, bal);
+  const st = buildStatement(c, bal, mode);
+  if (!st) return;
+  const ok = await sharePdfFile(st, c.latin || c.name, mode === 'receipt' ? st.LL.rcptShareText(st.name, st.shop, st.no) : st.LL.pdfShareText(st.name, st.shop, money(bal)));
+  if (ok && bal > 0 && mode !== 'receipt') S.markReminded(c.id, bal);
+}
+/** Make the PDF and hand it to the share sheet (WhatsApp), or download it where files can't be shared. */
+async function sharePdfFile(st, who, text) {
+  if (pdfBusy) return false;
+  pdfBusy = true;
   toast(L.pdfMaking);
   try {
     const { statementPdf } = await import('./statement-pdf.js');
     const blob = await statementPdf(st);
     const d = st.now;
-    const who = String(c.latin || c.name || 'customer').replace(/[^A-Za-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'customer';
-    const fname = `Bolo-Khata-${who}-${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, '0')}${String(d.getDate()).padStart(2, '0')}.pdf`;
+    const slug = String(who || 'customer').replace(/[^A-Za-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'customer';
+    const fname = `Bolo-Khata-${st.receipt ? 'Receipt-' : ''}${slug}-${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, '0')}${String(d.getDate()).padStart(2, '0')}.pdf`;
     const file = new File([blob], fname, { type: 'application/pdf' });
-    const text = st.LL.pdfShareText(st.name, st.shop, money(bal));
     if (navigator.canShare && navigator.canShare({ files: [file] })) {
       try { await navigator.share({ files: [file], title: fname, text }); }
-      catch (e) { if (e && e.name === 'AbortError') return; throw e; }
+      catch (e) { if (e && e.name === 'AbortError') return false; throw e; }
     } else {
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
@@ -398,11 +453,33 @@ async function sharePdf(c) {
       setTimeout(() => URL.revokeObjectURL(url), 60000);
       toast(L.pdfSaved);
     }
-    if (bal > 0) S.markReminded(c.id, bal);
+    return true;
   } catch (e) {
     console.error(e);
     toast(L.pdfFailed, 'warn');
+    return false;
   } finally { pdfBusy = false; }
+}
+function waOpen(phone, text) {
+  phone = (phone || '').replace(/\D/g, '');
+  if (phone.length === 10) phone = '91' + phone;
+  window.open(`https://wa.me/${phone}?text=${encodeURIComponent(text)}`, '_blank', 'noopener');
+}
+function sendReceiptWa(c) {
+  const st = buildStatement(c, S.balance(c.id), 'receipt');
+  if (st) waOpen(c.phone, receiptText(st));
+}
+// After a payment clears all udhaar: offer the receipt (a sheet), or just say it when hands-free.
+function offerReceipt(c, msg) {
+  const name = nm(c);
+  if (always()) { const m = `${msg} ${L.clearedSay(name)}`; toast(m, 'ok'); return say(m); }
+  openSheet(`<div class="cleared-mark">${icon('check', 34, 2.6)}</div>
+    <h2>${esc(L.clearedTitle(name))}</h2>
+    <p class="sub">${esc(L.clearedHint)}</p>
+    <div class="actions one"><button class="btn whatsapp full" data-act="rcpt-wa" data-id="${c.id}">${icon('send', 22)}${esc(L.rcptWa)}</button></div>
+    <div class="actions one"><button class="btn secondary full" data-act="rcpt-pdf" data-id="${c.id}">${icon('file', 20)}${esc(L.rcptPdf)}</button></div>
+    <div class="actions one"><button class="btn secondary full later-btn" data-act="close-sheet">${esc(L.later)}</button></div>`, 'cleared');
+  return say(`${msg} ${L.rcptAsk}`);
 }
 
 // ---- every 7 days, a prompt to remind everyone who owes and hasn't been reminded in a week
@@ -414,9 +491,7 @@ function weeklyDue() {
 }
 function openWhatsApp(c) {
   const text = reminderText(c, S.balance(c.id));
-  let phone = (c.phone || '').replace(/\D/g, '');
-  if (phone.length === 10) phone = '91' + phone;
-  window.open(`https://wa.me/${phone}?text=${encodeURIComponent(text)}`, '_blank', 'noopener');
+  waOpen(c.phone, text);
   S.markReminded(c.id, S.balance(c.id));
 }
 
@@ -1544,9 +1619,22 @@ function viewPortalShop() {
       <div class="big num ${d.balance > 0 ? '' : d.balance < 0 ? 'adv' : 'zero'}">${esc(balLabel(d.balance))}</div>
       ${upi ? `<a class="btn whatsapp full" href="${esc(upi)}">${icon('send', 22)}${esc(L.payUpi)} · ${money(d.balance)}</a>` : ''}
       <button class="btn secondary full" data-act="portal-listen">${icon('speaker', 22)}${esc(L.listen)}</button>
+      ${d.balance <= 0 && lastClearing(d.entries.slice().sort((x, y) => new Date(x.at) - new Date(y.at))) ? `<button class="btn secondary full portal-rcpt" data-act="portal-rcpt">${icon('file', 20)}${esc(L.rcptPortal)}</button>` : ''}
     </section>
     ${d.shop.address || d.shop.lat !== null && d.shop.lat !== undefined ? `<section class="section"><div class="list-head"><h2>${esc(L.pfWhere)}</h2></div>${mapCard(d.shop.lat, d.shop.lng, d.shop.address, name)}</section>` : ''}
     <section class="section"><div class="list-head"><h2>${esc(L.history)}</h2></div><ul class="card list">${rows || '<li class="empty">—</li>'}</ul></section></div>`;
+}
+// The customer's own copy of the no-dues receipt, made from the shop's entries on the server.
+function portalReceipt() {
+  const d = ui.portal.detail;
+  if (!d) return;
+  const cl = lang(), me = (API.session() || {}).user || {};
+  const st = assembleStatement({
+    cl, list: d.entries, bal: d.balance, mode: 'receipt',
+    shop: cl === 'en' ? d.shop.latin || d.shop.name : d.shop.name, name: me.name || '', noBase: '',
+    phone: me.phone ? fmtPhone(me.phone) : '', shopPhone: '', upi: '', logo: d.shop.logo || null, address: d.shop.address || ''
+  });
+  if (st) sharePdfFile(st, d.shop.latin || d.shop.name, st.LL.rcptShareText(st.name, st.shop, st.no));
 }
 async function openPortalShop(id) {
   ui.portal.open = id; ui.portal.detail = null; render();
@@ -1606,6 +1694,7 @@ async function autoPay(cid, amount, transcript) {
   render();
   const msg = L.upiAuto(nm(c), amount, bal);
   toast(msg, 'ok', { undo: e.id });
+  if (clears(e, bal)) return offerReceipt(c, msg);
   await say(msg);
 }
 function askPayer() {
@@ -1658,7 +1747,9 @@ function upiAssign(cid) {
   if (always()) { ui.view = 'home'; ui.flash = 'c-' + cid; } else { ui.view = 'customer'; ui.cid = cid; ui.flash = 'e-' + e.id; }
   render();
   const msg = L.saved({ type: 'payment', name: nm(c) }, S.balance(cid));
-  toast(msg, 'ok', { undo: e.id }); say(msg);
+  toast(msg, 'ok', { undo: e.id });
+  if (clears(e, S.balance(cid))) return offerReceipt(c, msg);
+  say(msg);
 }
 function upiLater() {
   const p = flow.pending;
@@ -2074,6 +2165,7 @@ function commit() {
   render(); window.scrollTo({ top: 0 });
   toast(secs ? `${msg} · ${L.savedIn(secs)}` : msg, 'ok', { undo: e.id });
   if (e.type === 'credit' && consentOn() && R.canRecord()) return askConsent(e, c, msg + warn);
+  if (clears(e, bal)) return offerReceipt(c, msg);
   say(msg + warn);
 }
 
@@ -2182,7 +2274,9 @@ function commitBatch() {
   ui.view = 'home'; ui.flash = [...new Set(saved.map(e => 'c-' + e.cid))];
   render(); window.scrollTo({ top: 0 });
   toast(secs ? `${msg} · ${L.savedIn(secs)}` : msg, 'ok', { undo: saved.map(e => e.id).join(',') });
-  say(msg + lowWarnText(out));
+  // a customer whose udhaar this sentence cleared (checked on their last entry in it)
+  const done = saved.filter(e => saved.filter(x => x.cid === e.cid).pop() === e && e.type === 'payment' && lastClearing(S.get().entries.filter(x => x.cid === e.cid).sort((x, y) => x.at - y.at))?.entry.id === e.id && S.balance(e.cid) <= 0);
+  say(msg + lowWarnText(out) + done.map(e => ' ' + L.clearedSay(nm(S.customer(e.cid)))).join(''));
 }
 
 // ---- who owes the most / the longest
@@ -2225,6 +2319,7 @@ function undoEntry(id) {
   const c = S.customer(e.cid);
   const desc = L.entryDesc(nm(c), e);
   if (flow.consent && flow.consent.entry === id) closeSheet();
+  if (flow.sheet === 'cleared') closeSheet();
   S.removeEntry(id); R.delClip(id);
   V.chime('undo');
   render();
@@ -2233,6 +2328,7 @@ function undoEntry(id) {
 }
 function undoEntries(ids) {
   if (ids.length === 1) return undoEntry(ids[0]);
+  if (flow.sheet === 'cleared') closeSheet();
   const descs = [];
   for (const id of ids) {
     const e = S.get().entries.find(x => x.id === id);
@@ -2414,6 +2510,9 @@ const actions = {
   },
   'remind-one': el => { closeSheet(); openWhatsApp(S.customer(el.dataset.id)); render(); },
   'share-pdf': el => { const c = S.customer(el.dataset.id); if (c) sharePdf(c).then(() => render()); },
+  'rcpt-wa': el => { const c = S.customer(el.dataset.id); if (flow.sheet === 'cleared') closeSheet(); if (c) sendReceiptWa(c); },
+  'rcpt-pdf': el => { const c = S.customer(el.dataset.id); if (flow.sheet === 'cleared') closeSheet(); if (c) sharePdf(c, 'receipt'); },
+  'portal-rcpt': () => portalReceipt(),
   'm-type': el => { flow.manual.type = el.dataset.type; flow.manual.amount = $('#m-amt').value; openManual(flow.manual); },
   'm-pick': el => { flow.manual.cid = el.dataset.id; flow.manual.amount = $('#m-amt').value; openManual(flow.manual); },
   'm-go': () => manualGo(),

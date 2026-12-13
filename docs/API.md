@@ -14,7 +14,7 @@ The REST API behind Bolo Khata, for building another client such as a Flutter ap
 4. [Customer](#customer) · `/me`
 5. [Admin](#admin) · `/admin`
 6. [The ledger format used by sync](#the-ledger-format-used-by-sync)
-7. [Features built in the app, from this data](#features-built-in-the-app-from-this-data): the account statement and its PDF, the weekly reminder prompt, hands-free "मुनीम जी", full names, inventory by voice, the shop's online dot
+7. [Features built in the app, from this data](#features-built-in-the-app-from-this-data): the account statement and its PDF, the no-dues receipt, the weekly reminder prompt, hands-free "मुनीम जी", full names, inventory by voice, the shop's online dot
 8. [Notes for a Flutter app](#notes-for-a-flutter-app)
 
 ---
@@ -344,6 +344,7 @@ All under `/me`, with a **customer** token. These routes show every shop whose c
 - `paid` is the total of the customer's payments at that shop.
 - To offer UPI payment, build `upi://pay?pa=<upi>&pn=<shop name>&am=<balance>&cu=INR` when `upi` is set.
 - `online` is `true` while the shopkeeper is logged in with the app open (see [`POST /shop/ping`](#online-status-the-green-dot-customers-see)). Show a **green** dot next to the shop's name when it is `true` and a **red** one when it is `false`, always with words too ("दुकान ऑनलाइन" / "दुकान ऑफ़लाइन"), never colour alone. `seenAt` is the last check-in, or `null` after logout. Refresh the list once a minute while it is on screen.
+- When `balance` is ₹0 or less and the entries contain the payment that cleared the udhaar, offer the [no-dues receipt](#the-no-dues-receipt-बेबाकी-रसीद).
 - `logo` (in the list) and `photo`, `address`, `lat`, `lng` (on the shop's page) come from the shop profile. The list leaves out the photo to stay light. Show the map and a directions button when `lat`/`lng` are set, and the address on its own otherwise.
 
 ---
@@ -487,6 +488,29 @@ Next to the WhatsApp button the app has **हिसाब पर्ची PDF �
 - After sharing, call `POST /shop/reminders { "customerId" }` like the text reminder.
 
 In Flutter: draw the same layout with the `pdf` package (embed a Devanagari font such as Noto Sans Devanagari, or render the page to an image so the conjuncts shape correctly), then share it with `share_plus` (`Share.shareXFiles`). The web app's version is [app/js/statement-pdf.js](../app/js/statement-pdf.js); the strings are the `pdf…` keys in i18n.js.
+
+### The no-dues receipt (बेबाकी रसीद)
+
+When a payment clears all of a customer's udhaar, the customer gets proof of it: a numbered receipt they can show if anyone later says money is still due. Nothing new is stored on the server: the receipt is worked out from the entries, the same way on the shop's phone and in the customer's app.
+
+**Which payment cleared the udhaar.** Walk the customer's entries oldest first, keeping a running balance. The clearing payment is the **last payment that took the balance from more than ₹0 to ₹0 or below** (paying extra, into advance, also counts). The udhaar it closed began at the last entry that took the balance from ₹0 or below to more than ₹0. The receipt lists the entries from there up to and including the clearing payment (at most the latest 10; older ones are carried as the previous balance).
+
+**Receipt number:** `BK-R-<YYMMDD of the payment>-<the payment's entry id, upper case>`, for example `BK-R-261213-E42`. The entry id is the `id` in `/me/shops/:shopId` (`client_id` on the server), so the shop's copy and the customer's copy carry the same number.
+
+**What the shopkeeper sees:**
+- Right after saving a payment that clears the udhaar, a sheet: "<name> का पूरा हिसाब चुकता!", with **रसीद WhatsApp पर भेजें** (text), **रसीद PDF भेजें** and **बाद में**. The app also says "ग्राहक को रसीद भेज दें?". Undoing the payment closes the sheet.
+- Hands-free ("मुनीम जी" or the soundbox): no sheet, because it would stop the listening. The app says that the receipt can be sent from the customer's page and stays on the home screen.
+- On the customer's page, while the balance is ₹0 or less: "हिसाब चुकता · बेबाकी रसीद तैयार" with the same two buttons, for whenever it is needed later.
+
+**The WhatsApp text** (in the customer's language): the shop's name, "बेबाकी रसीद", the number, the customer and the shop's phone, what was owed, the payment (and UPI if it came by UPI), the date and time it was cleared, "बाकी: ₹0", "पूरा हिसाब चुकता · कोई उधार बाकी नहीं" and "यह रसीद संभाल कर रखें। इसका नंबर दुकान के खाते से मिलाया जा सकता है।"
+
+**The PDF:** the statement layout, titled बेबाकी रसीद, with a green "पूरा हिसाब चुकता · कोई उधार बाकी नहीं" stamp and the date and time it was cleared. No UPI line.
+
+**In the customer's app:** on the shop's page, when `balance` is ₹0 or less and the entries contain a clearing payment, a **बेबाकी रसीद (PDF)** button makes the same receipt from `GET /me/shops/:shopId`.
+
+**PDFs are not stored anywhere.** The phone draws each PDF when the button is pressed and hands it to the share sheet (or saves it to the phone). The copy that lasts is the one in the customer's WhatsApp or downloads. Either side can make it again at any time from the entries.
+
+The logic is in [app/js/receipt.js](../app/js/receipt.js) (`lastClearing`, `clears`, `receiptNo`), tested in [tests/receipt.test.mjs](../tests/receipt.test.mjs). The strings are the `rcpt…` and `cleared…` keys in i18n.js.
 
 ### The weekly reminder prompt
 

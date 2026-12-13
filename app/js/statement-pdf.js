@@ -123,6 +123,20 @@ export async function statementPdf(st) {
   ctx.fillStyle = C.ink; ctx.fillRect(tl, y + 6, tr - tl, 3); y += 14;
   total(st.labels.due, (st.bal < 0 ? '−' : '') + money(st.bal), st.bal > 0 ? C.udhaar : C.jama, true);
 
+  // the no-dues receipt: a green "paid in full" stamp with when it was cleared
+  if (st.receipt) {
+    y += 30;
+    if (y + 170 > H - 140) newPage(false);
+    ctx.save();
+    ctx.fillStyle = '#E7F4EE'; ctx.strokeStyle = C.jama; ctx.lineWidth = 4;
+    ctx.beginPath();
+    if (ctx.roundRect) ctx.roundRect(M, y, W - 2 * M, 150, 22); else ctx.rect(M, y, W - 2 * M, 150);
+    ctx.fill(); ctx.stroke(); ctx.restore();
+    font(800, 40, DISPLAY); text(`✓ ${st.labels.stamp}`, M + 36, y + 64, { color: C.jama });
+    font(600, 28); text(st.receipt.paidOn, M + 36, y + 114, { color: C.ink });
+    y += 150;
+  }
+
   // payment, note, footer
   y += 30;
   if (st.upi) { font(600, 28); text(`${st.labels.pay}: ${st.upi}`, M, y); y += 46; }

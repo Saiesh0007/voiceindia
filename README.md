@@ -63,6 +63,7 @@ Other things you can say:
 | *(during read-back)* नहीं, 350 | Corrects the amount and reads it back again |
 | *(any reminder)* | WhatsApp gets an account statement (हिसाब पर्ची): shop, statement number, date, customer and shop phone, every entry since the account was last clear with items as quantity × rate = amount, totals and the balance due, in the customer's language, plus the UPI link. It's a statement of account, not a GST tax invoice |
 | *(button)* हिसाब पर्ची PDF भेजें | The same statement as an A4 PDF, made on the phone and shared straight to WhatsApp through the share sheet (saved to the phone where sharing files isn't supported) |
+| *(a payment that clears all udhaar)* | "मोहन जी का पूरा हिसाब चुकता!": the app offers a **no-dues receipt (बेबाकी रसीद)** as WhatsApp text or a PDF, with a receipt number, the date and time, and "कोई उधार बाकी नहीं". The customer keeps it as proof if anyone later says money is due. It stays on the customer's page, and the customer can download the same receipt (same number) in their own app. Hands-free, the app just says it and keeps listening |
 | *(Settings → दुकान की प्रोफ़ाइल)* | The shop's logo, a photo of the shop front, the address and its pin on the map ("मैं दुकान पर हूँ" takes the phone's location). The logo appears in the app header, the browser tab and the statement PDF; customers see the logo, photo, address, map and a directions button in their app. Photos are shrunk on the phone first |
 | *(every 7 days)* | The home screen offers to remind everyone who owes and hasn't been reminded in a week; one tap opens the list, each message one tap to send. "Remind me tomorrow" snoozes it a day |
 | सुनीता को रिमाइंडर भेजो · सुनीता का नंबर 98765 43210 | A reminder for one person, ready to send with one tap (browsers only open WhatsApp after a tap). A number said digit by digit, in figures or words, in Hindi, Marathi or English, is read back and saved, and reminders then go straight to that person |
@@ -174,7 +175,7 @@ npm test                      # 13 API tests against the database
 node --test tests/parser.test.mjs tests/offscript.test.mjs
 ```
 
-There are 48 tests, including **177 off-script sentences** (plain English, messy Hinglish, fillers, wrong word order, unknown names, small talk) in [tests/offscript.test.mjs](tests/offscript.test.mjs). The other 47 cover Hindi, Marathi, Hinglish and English sentences: number words, two customers with the same name, full names and surnames, the "मुनीम जी" wake word, quantities vs amounts, payment vs credit, self-corrections, several entries in one sentence, "who owes the most", items, quantities and prices, UPI soundbox matching, inventory by voice (stock in and out, setting a count, finished items, new items, never a person), stock and sales trends, yes/no replies and the demo data. The server has 13 API tests against a real database (`cd server && npm test`). CI also builds the Docker image and checks that it serves the app.
+There are 55 tests, including **177 off-script sentences** (plain English, messy Hinglish, fillers, wrong word order, unknown names, small talk) in [tests/offscript.test.mjs](tests/offscript.test.mjs). Seven check the no-dues receipt ([tests/receipt.test.mjs](tests/receipt.test.mjs)). The other 47 cover Hindi, Marathi, Hinglish and English sentences: number words, two customers with the same name, full names and surnames, the "मुनीम जी" wake word, quantities vs amounts, payment vs credit, self-corrections, several entries in one sentence, "who owes the most", items, quantities and prices, UPI soundbox matching, inventory by voice (stock in and out, setting a count, finished items, new items, never a person), stock and sales trends, yes/no replies and the demo data. The server has 13 API tests against a real database (`cd server && npm test`). CI also builds the Docker image and checks that it serves the app.
 
 ## Project layout
 
@@ -191,6 +192,7 @@ app/                 the whole app (static files, no build step)
   js/pricing.js  insights.js  match.js   bills, stock and trends, UPI matching (shared with the server)
   js/recorder.js     the customer's recorded "हाँ"
   js/statement-pdf.js  images.js   the statement PDF; shrinking photos on the phone
+  js/receipt.js      the no-dues receipt: which payment cleared the udhaar, its number
   js/admin.js        the admin dashboard
   js/data.js         demo shop and item names
 server/              Node 22 API (node:http, pg): routes, auth, ledger, migrations, tests
