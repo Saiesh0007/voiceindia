@@ -143,7 +143,6 @@ function render() {
   app.className = 'app' + (noDock ? ' no-dock' : '');
   app.innerHTML = (expiredOffline ? `<div class="offline-banner" role="status">${esc(L.offlineGrace)}</div>` : '') +
     html + dock;
-  if (ui.view === 'inventory') paintInventory();
   if (ui.flash) {
     [].concat(ui.flash).forEach((f, i) => {
       const el = app.querySelector(`[data-flash="${f}"]`);
@@ -983,186 +982,128 @@ function stockQuery(p) {
   const msg = st === undefined ? L.notTracked(itemName(id)) : L.stockSay(itemName(id), fmtQty(st), unitName(it.unit));
   toast(msg, st === undefined ? 'warn' : 'ok'); say(msg);
 }
-// ---------------------------------------------------------------- inventory
-// A full screen: every item the shop sells, its stock, status, price and unit. Tap a row for its sheet.
-const INV_UNITS = ['kg', 'g', 'l', 'ml', 'packet', 'piece', 'dozen', 'bottle', 'bag'];
-const invStep = unit => (unit === 'g' || unit === 'ml' ? 100 : 1);
-// 'out' at zero, 'low' at or under the shop's low mark, 'ok' above it, 'none' when the item is not tracked.
-function invStatus(id, qty, c) {
-  if (qty === undefined) return 'none';
-  if (qty <= 0) return 'out';
-  return qty <= lowAt(c[id]) ? 'low' : 'ok';
+// ---- price list (from the inventory page)
+function openPriceList() {
+  const items = Object.values(cat()).filter(it => it.unit).sort((a, b) => (b.custom - a.custom));
+  const rows = items.map(it => `<li class="price-row"><span class="info"><span class="name">${esc(it.name[lang()] || it.name.hi)}${it.custom ? ` <span class="badge">${esc(L.newItem)}</span>` : ''}</span>
+      <span class="meta">${esc(L.perUnit(unitName(it.unit)))}</span></span>
+      <input class="input price-in num" data-pid="${esc(it.id)}" inputmode="decimal" value="${it.price === null || it.price === undefined ? '' : esc(it.price)}" placeholder="₹" aria-label="${esc(it.name[lang()] || it.name.hi)}"></li>`).join('');
+  openSheet(`<h2>${esc(L.priceList)}</h2><p class="sub">${esc(L.priceListHint)}</p>
+    <ul class="price-list">${rows}</ul>
+    <div class="actions one"><button class="btn primary full" data-act="pl-save">${esc(L.save)}</button></div>`, 'prices');
 }
-const invLabel = s => ({ ok: L.invOk, low: L.invLowS, out: L.invOutS, none: L.invNone })[s];
-function invRows() {
-  const c = cat(), st = S.get().stock, t = ui.inv.tab;
-  const needle = (ui.inv.q || '').trim().toLowerCase();
-  const rank = { out: 0, low: 1, ok: 2, none: 3 };
-  return Object.values(c)
-    .filter(it => it.unit)
-    .map(it => ({ id: it.id, it, qty: st[it.id], status: invStatus(it.id, st[it.id], c) }))
-    .filter(r => t === 'all' || (t === 'low' && r.status === 'low') || (t === 'out' && r.status === 'out') || (t === 'untracked' && r.status === 'none'))
-    .filter(r => !needle || itemName(r.id).toLowerCase().includes(needle) || String(r.it.latin || '').toLowerCase().includes(needle))
-    .sort((a, b) => rank[a.status] - rank[b.status] || itemName(a.id).localeCompare(itemName(b.id)));
-}
-function invRowHTML({ id, it, qty, status }) {
-  // English names are stored lowercase ("bread"): capitalise Latin only (::first-letter would split a Devanagari letter from its vowel mark)
-  const u = unitName(it.unit), tracked = status !== 'none', label = itemName(id).replace(/^[a-z]/, ch => ch.toUpperCase()), name = esc(label);
-  // − quantity +: the number sits between the buttons that change it
-  const right = tracked
-    ? `<div class="invscr-stepper">
-        <button data-act="inv-step" data-id="${esc(id)}" data-d="-1" aria-label="− ${name}" ${qty <= 0 ? 'disabled' : ''}>${icon('minus', 18, 2.6)}</button>
-        <span class="invscr-qty num" aria-live="polite"><b>${esc(fmtQty(qty))}</b><small>${esc(u)}</small></span>
-        <button data-act="inv-step" data-id="${esc(id)}" data-d="1" aria-label="+ ${name}">${icon('plus', 18, 2.6)}</button></div>`
-    : `<button class="invscr-track" data-act="inv-track" data-id="${esc(id)}">${icon('plus', 16, 2.6)}${esc(L.invTrackShort)}</button>`;
-  return `<li class="invscr-card s-${status}">
-    <button class="invscr-card-main" data-act="inv-open" data-id="${esc(id)}">
-      <span class="invscr-ava" aria-hidden="true">${esc(initial(label))}</span>
-      <span class="invscr-info"><span class="invscr-name">${name}</span>
-        <span class="invscr-sub"><span class="invscr-tag">${esc(invLabel(status))}</span><span class="num">${it.price ? esc(money(it.price)) + ' / ' + esc(u) : '—'}</span></span></span>
-    </button>
-    ${right}
-  </li>`;
-}
-/** The list: on "all", grouped into what to reorder, what is in stock and what is not tracked; on a filter, one group. */
-function invListHTML(rows) {
-  if (!rows.length) return `<li class="invscr-empty">${icon('box', 30)}<span>${esc(L.invEmpty)}</span></li>`;
-  const group = (title, rs, cls = '') => rs.length ? `<li class="invscr-sec ${cls}">${title ? `<h2>${esc(title)}<b class="num">${rs.length}</b></h2>` : ''}<ul class="invscr-group">${rs.map(invRowHTML).join('')}</ul></li>` : '';
-  if (ui.inv.tab !== 'all') return group('', rows);
-  return group(L.invSecNeed, rows.filter(r => r.status === 'out' || r.status === 'low'), 'need')
-    + group(L.invSecOk, rows.filter(r => r.status === 'ok'))
-    + group(L.invTabUntracked, rows.filter(r => r.status === 'none'));
-}
-function viewInventory() {
-  ui.inv = ui.inv || { tab: 'all', q: '' };
-  return `<section class="invscr">
-    <header class="invscr-head"><button class="back" data-act="back" aria-label="${esc(L.back)}">${icon('back', 26)}</button><h1>${esc(L.inventoryTitle)}</h1></header>
-    <div class="invscr-hero" id="inv-stats"></div>
-    <label class="invscr-bar">${icon('search', 20)}<input id="inv-q" class="invscr-search" type="search" placeholder="${esc(L.invSearch)}" aria-label="${esc(L.invSearch)}" value="${esc(ui.inv.q)}" autocomplete="off" spellcheck="false"></label>
-    <div class="invscr-tabs" id="inv-tabs" role="tablist"></div>
-    <ul class="invscr-list" id="inv-list"></ul>
-    <div class="invscr-foot" id="inv-foot"></div>
-  </section>`;
-}
-/** Redraw the parts of the inventory screen that change: summary, tabs, cards and footer. */
-function paintInventory() {
-  if (ui.view !== 'inventory') return;
+
+// ---- the stock sheet (voice: "kitna stock hai", low warnings) and the inventory page
+function openStock(spoken) {
   const c = cat(), st = S.get().stock;
-  const ids = Object.keys(st).filter(id => c[id]);
-  const n = { ok: 0, low: 0, out: 0 };
-  let value = 0;
-  for (const id of ids) { const s = invStatus(id, st[id], c); n[s]++; value += st[id] * (c[id].price || 0); }
-  const all = Object.values(c).filter(it => it.unit).length;
-  $('#inv-stats').innerHTML = `
-    <div class="invscr-hero-top"><span class="invscr-eyebrow">${esc(L.invValue)} · ${esc(L.invItems(ids.length))}</span><strong class="invscr-value num">${esc(money(Math.round(value)))}</strong></div>
-    <div class="invscr-meter" aria-hidden="true"><i class="ok" style="flex:${n.ok}"></i><i class="low" style="flex:${n.low}"></i><i class="out" style="flex:${n.out}"></i></div>
-    <div class="invscr-counts">
-      <span class="ok"><b class="num">${n.ok}</b>${esc(L.invOk)}</span>
-      <span class="low"><b class="num">${n.low}</b>${esc(L.invLow)}</span>
-      <span class="out"><b class="num">${n.out}</b>${esc(L.invOut)}</span>
-      <span class="none"><b class="num">${all - ids.length}</b>${esc(L.invNone)}</span>
-    </div>`;
-  const tabs = [['all', L.invTabAll, all], ['low', L.invTabLow, n.low], ['out', L.invTabOut, n.out], ['untracked', L.invTabUntracked, all - ids.length]];
-  $('#inv-tabs').innerHTML = tabs.map(([k, label, count]) => `<button role="tab" class="invscr-tab ${ui.inv.tab === k ? 'on' : ''}" aria-selected="${ui.inv.tab === k}" data-act="inv-tab" data-tab="${k}">${esc(label)}<b class="num">${count}</b></button>`).join('');
-  const rows = invRows();
-  $('#inv-list').innerHTML = invListHTML(rows);
-  $('#inv-foot').innerHTML = `<button class="invscr-add" data-act="inv-new">${icon('plus', 20, 2.6)}${esc(L.invNew)}</button>`
-    + (n.low + n.out ? `<button class="invscr-order" data-act="send-order" aria-label="${esc(L.orderBtn)}">${icon('send', 20)}${esc(L.invOrder)}<b class="num">${n.low + n.out}</b></button>` : '');
-}
-function finishInv(msg = L.invSaved) { closeSheet(); paintInventory(); toast(msg); }
-function openInventory(spoken = false) {
-  closeSheet();
-  ui.inv = ui.inv || { tab: 'all', q: '' };
-  go('inventory');
+  const low = lowStock(st, c);
+  const lowIds = new Set(low.map(x => x.id));
+  const ids = Object.keys(st).filter(id => c[id]).sort((a, b) => (lowIds.has(b) - lowIds.has(a)) || st[a] / lowAt(c[a]) - st[b] / lowAt(c[b]));
+  const rows = ids.map(id => `<li class="stock-row ${lowIds.has(id) ? 'low' : ''}"><span class="info"><span class="name">${esc(itemName(id))}</span>
+      ${lowIds.has(id) ? `<span class="meta">${icon('alert', 14, 2.4)} ${esc(L.lowTitle)}</span>` : ''}</span>
+      <span class="qty num">${esc(fmtQty(st[id]))} ${esc(unitName(c[id].unit))}</span></li>`).join('');
+  openSheet(`<h2>${esc(L.stockTitle)}</h2>
+    <ul class="stock-list">${rows || `<li class="empty">—</li>`}</ul>
+    ${low.length ? `<div class="actions one"><button class="btn whatsapp full" data-act="send-order">${icon('send', 22)}${esc(L.orderBtn)}</button></div>` : ''}`, 'stock');
   if (spoken) {
-    const c = cat(), low = lowStock(S.get().stock, c);
     const out = low.filter(x => x.qty === 0).map(x => itemName(x.id));
     const few = low.filter(x => x.qty > 0).map(x => L.lowItem(itemName(x.id), fmtQty(x.qty), unitName(c[x.id].unit)));
     say(low.length ? ((out.length ? L.outWarn(out) : '') + (few.length ? L.lowWarn(few) : '')).trim() : L.allStocked);
   }
 }
-// Kept for the voice path ("stock kitna hai"): same screen.
-function openStock(spoken) { openInventory(spoken); }
-function openItemSheet(id) {
-  const it = cat()[id];
-  if (!it) return;
-  const st = S.get().stock[id], tracked = st !== undefined, u = unitName(it.unit), status = invStatus(id, st, cat());
-  ui.inv.sheetId = id;
-  openSheet(`<h2>${esc(itemName(id))}</h2>
-    <p class="invscr-chip s-${status}">${esc(invLabel(status))}${tracked ? ` · <b class="num">${esc(fmtQty(st))}</b> ${esc(u)}` : ''}</p>
-    <div class="invscr-form">
-    ${tracked ? `<label class="field"><span>${esc(L.invSetQty)} · ${esc(u)}</span><span class="invscr-row-in"><input id="inv-qty" class="input num" inputmode="decimal" value="${esc(fmtQty(st))}"><button class="btn primary" data-act="inv-set-qty">${esc(L.invSave)}</button></span></label>
-      <label class="field"><span>${esc(L.invAddQty)} · ${esc(u)}</span><span class="invscr-row-in"><input id="inv-add" class="input num" inputmode="decimal" placeholder="0"><button class="btn secondary" data-act="inv-add-qty">${icon('plus', 18, 2.6)}${esc(L.invAdd)}</button></span></label>`
-      : `<div class="actions one"><button class="btn primary full" data-act="inv-track-sheet">${icon('plus', 20, 2.6)}${esc(L.invTrack)}</button></div>`}
-    <label class="field"><span>${esc(L.invPriceLabel)}</span><span class="invscr-row-in"><input id="inv-price" class="input num" inputmode="decimal" value="${it.price === null || it.price === undefined ? '' : esc(it.price)}" placeholder="₹"><button class="btn secondary" data-act="inv-save-price">${esc(L.invSave)}</button></span></label>
+// ---- the inventory page: every item, its count, − / + and a box to type the count
+const INV_UNITS = ['packet', 'piece', 'kg', 'l', 'bottle', 'bag', 'dozen'];
+function openInventory() { closeSheet(); ui.view = 'inventory'; render(); window.scrollTo({ top: 0 }); }
+function viewInventory() {
+  const c = cat(), st = S.get().stock;
+  const low = lowStock(st, c), lowIds = new Set(low.map(x => x.id));
+  const items = Object.values(c).filter(it => it.unit);
+  const byName = (a, b) => itemName(a.id).localeCompare(itemName(b.id));
+  const counted = items.filter(it => st[it.id] !== undefined).sort((a, b) => (lowIds.has(b.id) - lowIds.has(a.id)) || (st[a.id] === 0 ? -1 : 0) - (st[b.id] === 0 ? -1 : 0) || byName(a, b));
+  const rest = items.filter(it => st[it.id] === undefined).sort(byName);
+  const outN = counted.filter(it => st[it.id] === 0).length;
+  const priceTxt = it => (it.price === null || it.price === undefined ? L.noPriceShort : `${money(it.price)} / ${unitName(it.unit)}`);
+  const row = it => {
+    const q = st[it.id], name = itemName(it.id), isLow = lowIds.has(it.id), out = q === 0;
+    return `<li class="inv-row ${out ? 'out' : isLow ? 'low' : ''}" data-flash="i-${esc(it.id)}">
+      <span class="info"><span class="name">${esc(name)}${it.custom ? ` <span class="badge">${esc(L.newItem)}</span>` : ''}</span>
+        <span class="meta">${esc(priceTxt(it))}${out ? ` · <b class="flag">${esc(L.outLbl)}</b>` : isLow ? ` · <b class="flag">${esc(L.lowTitle)}</b>` : ''}</span></span>
+      <span class="stepper">
+        <button class="step" data-act="inv-step" data-id="${esc(it.id)}" data-d="-1" aria-label="${esc(L.lessOf(name))}" ${q <= 0 ? 'disabled' : ''}>${icon('minus', 20, 2.6)}</button>
+        <input class="inv-qty num" data-iid="${esc(it.id)}" inputmode="decimal" enterkeyhint="done" value="${esc(fmtQty(q))}" aria-label="${esc(L.countOf(name, unitName(it.unit)))}">
+        <button class="step" data-act="inv-step" data-id="${esc(it.id)}" data-d="1" aria-label="${esc(L.moreOf(name))}">${icon('plus', 20, 2.6)}</button>
+      </span>
+      <span class="u">${esc(unitName(it.unit))}</span></li>`;
+  };
+  const restRow = it => `<li class="inv-row idle"><span class="info"><span class="name">${esc(itemName(it.id))}</span><span class="meta">${esc(priceTxt(it))}</span></span>
+      <button class="btn secondary small" data-act="inv-track" data-id="${esc(it.id)}">${icon('plus', 18, 2.4)}${esc(L.startCount)}</button></li>`;
+  return `<div class="sub-top"><button class="back" data-act="home" aria-label="${esc(L.back)}">${icon('back', 26)}</button><h1>${esc(L.invTitle)}</h1></div>
+    ${munimBar(false)}
+    <section class="inv-stats" aria-label="${esc(L.invTitle)}">
+      <div class="stat"><strong class="num">${counted.length}</strong><span>${esc(L.invCounted)}</span></div>
+      <div class="stat ${low.length - outN ? 'is-warn' : ''}"><strong class="num">${low.length - outN}</strong><span>${esc(L.lowTitle)}</span></div>
+      <div class="stat ${outN ? 'is-bad' : ''}"><strong class="num">${outN}</strong><span>${esc(L.outLbl)}</span></div>
+    </section>
+    <div class="inv-actions">
+      <button class="btn primary" data-act="inv-add">${icon('plus', 22, 2.4)}${esc(L.addItemBtn)}</button>
+      <button class="btn secondary" data-act="price-list">${esc(L.priceList)}</button>
+      ${low.length ? `<button class="btn whatsapp" data-act="send-order">${icon('send', 20)}${esc(L.orderBtn)}</button>` : ''}
     </div>
-    ${tracked ? `<button class="link-btn invscr-untrack" data-act="inv-untrack">${esc(L.invUntrack)}</button>` : ''}`, 'inv');
+    <details class="card inv-voice"><summary>${icon('mic', 20, 2.2)}<b>${esc(L.invVoiceTitle)}</b></summary>
+      <ul>${L.invVoiceEx.map(x => `<li>“${esc(x)}”</li>`).join('')}</ul><p class="sub">${esc(L.invVoiceNote)}</p></details>
+    <section class="section"><div class="list-head"><h2>${esc(L.invCounted)}</h2><span>${counted.length}</span></div>
+      ${counted.length ? `<ul class="card list inv-list">${counted.map(row).join('')}</ul>` : `<div class="card empty">${esc(L.invNone)}</div>`}</section>
+    ${rest.length ? `<section class="section"><div class="list-head"><h2>${esc(L.invNotCounted)}</h2><span>${rest.length}</span></div>
+      <ul class="card list inv-list">${rest.map(restRow).join('')}</ul></section>` : ''}`;
 }
-function openNewItemSheet() {
-  ui.inv = ui.inv || { tab: 'all', q: '' };
-  ui.inv.newUnit = 'kg';
-  openSheet(`<h2>${esc(L.invNewTitle)}</h2>
-    <div class="field"><span>${esc(L.invName)}</span><input id="inv-nm" class="input" autocomplete="off" autocapitalize="words"></div>
-    <div class="field"><span>${esc(L.invUnit)}</span><div class="invscr-units" role="group">${INV_UNITS.map(u => `<button aria-pressed="${u === 'kg'}" data-act="inv-unit" data-unit="${u}">${esc(L.unit[u] || u)}</button>`).join('')}</div></div>
-    <div class="field"><span>${esc(L.invPriceLabel)}</span><input id="inv-np" class="input num" inputmode="decimal" placeholder="₹"></div>
-    <div class="field"><span>${esc(L.invOpening)}</span><input id="inv-no" class="input num" inputmode="decimal" placeholder="0"></div>
-    <div class="actions one"><button class="btn primary full" data-act="inv-new-save">${esc(L.invCreate)}</button></div>`, 'inv');
-  setTimeout(() => { const i = $('#inv-nm'); if (i) i.focus(); }, 340);
+/** A count typed or stepped on the inventory page. */
+function setCount(id, q) {
+  const it = cat()[id];
+  if (!it || q === null || q === undefined || Number.isNaN(q) || q < 0 || q > 1e6) { render(); return; }
+  const before = S.get().stock[id];
+  if (before !== undefined && Math.abs(before - q) < 1e-9) return;
+  rememberStock(S.setStock({ [id]: q }));
+  ui.flash = 'i-' + id;
+  render();
+  const msg = L.stockNow(itemName(id), fmtQty(S.get().stock[id]), unitName(it.unit));
+  toast(msg, 'ok', { undo: 'stock', act: 'undo-stock' });
 }
-const invActions = {
-  'inv-tab': el => { ui.inv.tab = el.dataset.tab; paintInventory(); },
-  'inv-step': el => {
-    const id = el.dataset.id, it = cat()[id];
-    if (!it) return;
-    S.setStock(id, (S.get().stock[id] || 0) + Number(el.dataset.d) * invStep(it.unit));
-    paintInventory();
-  },
-  'inv-open': el => openItemSheet(el.dataset.id),
-  'inv-track': el => { S.setStock(el.dataset.id, 0); paintInventory(); toast(L.invSaved); },
-  'inv-new': () => openNewItemSheet(),
-  'inv-track-sheet': () => { S.setStock(ui.inv.sheetId, 0); finishInv(); },
-  'inv-set-qty': () => {
-    const inp = $('#inv-qty'), v = parseFloat(inp.value);
-    if (isNaN(v) || v < 0) return inp.focus();
-    S.setStock(ui.inv.sheetId, v);
-    finishInv();
-  },
-  'inv-add-qty': () => {
-    const inp = $('#inv-add'), v = parseFloat(inp.value);
-    if (!(v > 0)) return inp.focus();
-    const id = ui.inv.sheetId;
-    S.setStock(id, (S.get().stock[id] || 0) + v);
-    finishInv();
-  },
-  'inv-save-price': () => {
-    const inp = $('#inv-price'), v = parseFloat(inp.value);
-    if (isNaN(v) || v < 0) return inp.focus();
-    S.setPrice(ui.inv.sheetId, v);
-    syncCatalog();
-    finishInv();
-  },
-  'inv-untrack': () => { S.untrackStock(ui.inv.sheetId); finishInv(); },
-  'inv-unit': el => {
-    ui.inv.newUnit = el.dataset.unit;
-    document.querySelectorAll('[data-act="inv-unit"]').forEach(b => b.setAttribute('aria-pressed', b === el));
-  },
-  'inv-new-save': () => {
-    const nm = $('#inv-nm'), np = $('#inv-np'), no = $('#inv-no');
-    const name = nm.value.trim();
-    if (!name) return nm.focus();
-    const pRaw = np.value.trim(), price = pRaw === '' ? null : parseFloat(pRaw);
-    if (price !== null && (isNaN(price) || price < 0)) return np.focus();
-    const oRaw = no.value.trim(), opening = oRaw === '' ? 0 : parseFloat(oRaw);
-    if (isNaN(opening) || opening < 0) return no.focus();
-    const it = S.addItem({ name, unit: ui.inv.newUnit || 'kg', price });
-    S.setStock(it.id, opening);
-    syncCatalog();
-    finishInv();
-  },
-};
-document.addEventListener('input', ev => {
-  if (ev.target && ev.target.id === 'inv-q') { ui.inv.q = ev.target.value; paintInventory(); }
-});
+function openAddItem(err = '') {
+  const v = ui.addItem || { name: '', unit: 'packet', price: '', qty: '' };
+  ui.addItem = v;
+  openSheet(`<h2>${esc(L.addItemTitle)}</h2><p class="sub">${esc(L.addItemHint)}</p>
+    <label class="field"><span>${esc(L.itemNameLbl)}</span><input class="input" id="ai-name" value="${esc(v.name)}" maxlength="40" autocomplete="off" placeholder="${esc(L.itemNamePh)}"></label>
+    <div class="field"><span>${esc(L.unitLbl)}</span><div class="seg wrap" role="group">${INV_UNITS.map(u => `<button type="button" data-act="ai-unit" data-u="${u}" aria-pressed="${v.unit === u}">${esc(unitName(u))}</button>`).join('')}</div></div>
+    <div class="two">
+      <label class="field"><span>${esc(L.priceLbl(unitName(v.unit)))}</span><input class="input num" id="ai-price" inputmode="decimal" value="${esc(v.price)}" placeholder="₹"></label>
+      <label class="field"><span>${esc(L.openingLbl)}</span><input class="input num" id="ai-qty" inputmode="decimal" value="${esc(v.qty)}" placeholder="0"></label>
+    </div>
+    ${err ? `<p class="login-err" role="alert">${esc(err)}</p>` : ''}
+    <div class="actions one"><button class="btn primary full" data-act="ai-save">${esc(L.save)}</button></div>`, 'add-item');
+}
+function readAddItem() {
+  const v = ui.addItem || {};
+  const n = $('#ai-name'), pr = $('#ai-price'), q = $('#ai-qty');
+  if (n) v.name = n.value; if (pr) v.price = pr.value; if (q) v.qty = q.value;
+  return v;
+}
+function saveAddItem() {
+  const v = readAddItem();
+  const name = String(v.name || '').trim().replace(/\s+/g, ' ');
+  const price = v.price === '' ? null : parseFloat(v.price), qty = v.qty === '' ? null : parseFloat(v.qty);
+  if (!name || name.length < 2) return openAddItem(L.itemNameNeed);
+  if (price !== null && (Number.isNaN(price) || price <= 0 || price > 1e6)) return openAddItem(L.badNumber);
+  if (qty !== null && (Number.isNaN(qty) || qty < 0 || qty > 1e6)) return openAddItem(L.badNumber);
+  const it = S.addItem({ name, unit: v.unit || 'packet', price });
+  syncCatalog();
+  if (qty !== null) rememberStock(S.setStock({ [it.id]: qty }));
+  else if (S.get().stock[it.id] === undefined) S.setStock({ [it.id]: 0 });
+  ui.addItem = null;
+  closeSheet();
+  ui.view = 'inventory'; ui.flash = 'i-' + it.id; render();
+  const msg = L.itemAdded(itemName(it.id), fmtQty(S.get().stock[it.id]), unitName(it.unit));
+  V.chime('ok'); toast(msg); say(msg);
+}
 
 function sendOrder() {
   const c = cat(), s = S.get();
@@ -2692,9 +2633,23 @@ const actions = {
     el.setAttribute('aria-expanded', flow.xray);
     if (flow.xray && box) box.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
   },
-  stock: () => openInventory(false),
-  inventory: () => openInventory(false),
-  ...invActions,
+  stock: () => openInventory(),
+  inventory: () => openInventory(),
+  'price-list': () => openPriceList(),
+  'inv-step': el => { const id = el.dataset.id, q = S.get().stock[id] || 0; setCount(id, Math.max(0, Math.round((q + Number(el.dataset.d)) * 1000) / 1000)); },
+  'inv-track': el => setCount(el.dataset.id, 0),
+  'inv-add': () => { ui.addItem = null; openAddItem(); },
+  'ai-unit': el => { readAddItem(); ui.addItem.unit = el.dataset.u; openAddItem(); },
+  'ai-save': () => saveAddItem(),
+  'pl-save': () => {
+    const c = cat();
+    document.querySelectorAll('.price-in').forEach(inp => {
+      const v = parseFloat(inp.value);
+      const it = c[inp.dataset.pid];
+      if (it && !isNaN(v) && v > 0 && v !== it.price) S.setPrice(it.id, v);
+    });
+    syncCatalog(); closeSheet(); render(); toast(L.save);
+  },
   trends: () => openTrends('week'),
   'trend-period': el => openTrends(el.dataset.p),
   'send-order': () => sendOrder(),
@@ -2758,11 +2713,14 @@ document.addEventListener('input', ev => {
 });
 document.addEventListener('change', ev => {
   if (ev.target.id === 'upi') render();
+  if (ev.target.classList.contains('inv-qty')) setCount(ev.target.dataset.iid, ev.target.value.trim() === '' ? NaN : parseFloat(ev.target.value.replace(',', '.')));
   if (ev.target.id === 'pf-logo' || ev.target.id === 'pf-photo') profileImage(ev.target);
 });
 
 document.addEventListener('keydown', ev => {
   if (ev.key === 'Enter') {
+    if (ev.target.classList && ev.target.classList.contains('inv-qty')) ev.target.blur(); // commits through "change"
+    if (ev.target.id === 'ai-name' || ev.target.id === 'ai-price' || ev.target.id === 'ai-qty') saveAddItem();
     if (ev.target.id === 'amt') actions['amount-go']();
     if (ev.target.id === 'new-name') actions['add-new-name']();
     if (ev.target.id === 'm-amt') actions['m-go']();
