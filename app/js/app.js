@@ -63,7 +63,10 @@ const P = {
   speaker: '<path d="M4 9h4l5-4v14l-5-4H4z"/><path d="M16.5 9.5a3.5 3.5 0 0 1 0 5M19 7a7 7 0 0 1 0 10"/>',
   play: '<path d="M7 5v14l12-7z"/>',
   box: '<path d="M3 7l9-4 9 4-9 4-9-4z"/><path d="M3 7v10l9 4 9-4V7M12 11v10"/>',
-  chart: '<path d="M4 19h16"/><path d="M5 15l4-4 3 3 6-6"/>'
+  chart: '<path d="M4 19h16"/><path d="M5 15l4-4 3 3 6-6"/>',
+  shop: '<path d="M4 10v10h16V10"/><path d="M3 10 5 4h14l2 6"/><path d="M3 10a3 3 0 0 0 6 0 3 3 0 0 0 6 0 3 3 0 0 0 6 0M10 20v-5h4v5"/>',
+  plus: '<path d="M12 5v14M5 12h14"/>',
+  minus: '<path d="M5 12h14"/>'
 };
 const icon = (n, size = 24, sw = 2) =>
   `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="${sw}" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${P[n]}</svg>`;
@@ -117,7 +120,8 @@ function render() {
     return;
   }
   if (ui.view === 'customer' && !S.customer(ui.cid)) ui.view = 'home';
-  const html = ui.view === 'customer' ? viewCustomer() : ui.view === 'reminders' ? viewReminders() : ui.view === 'profile' ? viewProfile() : viewHome();
+  const html = ui.view === 'customer' ? viewCustomer() : ui.view === 'reminders' ? viewReminders() : ui.view === 'profile' ? viewProfile()
+    : ui.view === 'inventory' ? viewInventory() : viewHome();
   const noDock = ui.view === 'reminders' || ui.view === 'profile';
   const dock = noDock ? '' : viewDock();
   app.className = 'app' + (noDock ? ' no-dock' : '');
@@ -186,7 +190,7 @@ function viewHome() {
       <div class="tile jama" data-tile="paid"><span class="label">${icon('down', 18, 2.4)}${esc(L.todayPaid)}</span><strong class="num">${money(tt.paid)}</strong></div>
     </section>
     <div class="quick">
-      <button class="quick-btn" data-act="stock">${icon('box', 20)}<span>${esc(L.stockTitle)}</span>${lowN ? `<span class="badge low">${esc(L.lowCount(lowN))}</span>` : ''}</button>
+      <button class="quick-btn" data-act="inventory">${icon('box', 20)}<span>${esc(L.stockTitle)}</span>${lowN ? `<span class="badge low">${esc(L.lowCount(lowN))}</span>` : ''}</button>
       <button class="quick-btn" data-act="trends">${icon('chart', 20)}<span>${esc(L.trendsBtn)}</span></button>
     </div>
     <section class="section">
@@ -196,12 +200,17 @@ function viewHome() {
     </section>`;
 }
 
+// The bottom bar: type · stock · the big mic · shop profile · by hand
 function viewDock() {
-  return `<div class="dock">
-    <button class="side" data-act="type"><span>${icon('keyboard', 26)}</span><span>${esc(L.type)}</span></button>
-    <div class="mic-wrap"><button class="mic" id="mic" aria-label="${esc(L.holdToTalk)}">${icon('mic', 40, 2.2)}</button><span>${esc(L.holdToTalk)}</span></div>
-    <button class="side" data-act="manual"><span>${icon('keypad', 26)}</span><span>${esc(L.keypad)}</span></button>
-  </div>`;
+  const lowN = lowStock(S.get().stock, cat()).length;
+  const inv = ui.view === 'inventory';
+  return `<nav class="dock five" aria-label="${esc(L.appName)}">
+    <button class="side" data-act="type"><span>${icon('keyboard', 24)}</span><span>${esc(L.type)}</span></button>
+    <button class="side ${inv ? 'on' : ''}" data-act="inventory" aria-current="${inv ? 'page' : 'false'}"><span>${icon('box', 24)}${lowN ? `<b class="side-badge num" aria-label="${esc(L.lowCount(lowN))}">${lowN}</b>` : ''}</span><span>${esc(L.stockTitle)}</span></button>
+    <div class="mic-wrap"><button class="mic" id="mic" aria-label="${esc(L.holdToTalk)}">${icon('mic', 38, 2.2)}</button><span>${esc(L.holdToTalk)}</span></div>
+    <button class="side" data-act="profile"><span>${icon('shop', 24)}</span><span>${esc(L.shopBtn)}</span></button>
+    <button class="side" data-act="manual"><span>${icon('keypad', 24)}</span><span>${esc(L.keypad)}</span></button>
+  </nav>`;
 }
 
 // Hands-free: a bar while "मुनीम जी" listens (on every screen); on home, a button to turn it on.
@@ -612,6 +621,8 @@ function handleParsed(p, via) {
       if (p.mode === 'off') { if (munim.on) return stopMunim(); return say(L.munimOff); }
       return munim.on ? say(L.munimOnSay) : startMunim();
     case 'stock_in': flow.failures = 0; return stockIn(p);
+    case 'stock_out': flow.failures = 0; return stockOut(p);
+    case 'stock_set': flow.failures = 0; return stockSet(p);
     case 'cash_sale':
       flow.failures = 0;
       flow.pending = { purpose: 'cash', type: 'credit', lines: p.lines.map(l => ({ ...l })), items: p.items.slice(), amount: p.amount, transcript: p.transcript, via, cid: null, newName: null, candidates: [] };
@@ -877,10 +888,74 @@ function stockIn(p) {
   const c = cat();
   const delta = stockDelta(lines, c);
   if (!Object.keys(delta).length) { toast(L.notUnderstood, 'warn'); return say(L.notUnderstood); }
-  S.adjustStock(delta, +1);
-  flow.lastStock = delta;
+  const st0 = S.get().stock;
+  rememberStock(S.setStock(Object.fromEntries(Object.entries(delta).map(([id, q]) => [id, (st0[id] || 0) + q]))));
   const st = S.get().stock;
   const msg = L.stockAdded(Object.keys(delta).map(id => L.stockNow(itemName(id), fmtQty(st[id]), unitName(c[id].unit))).join(', '));
+  V.chime('ok'); render();
+  toast(msg, 'ok', { undo: 'stock', act: 'undo-stock' });
+  say(msg);
+}
+// The counts before the last stock change, so Undo (the button, or saying it) puts them back exactly.
+function rememberStock(prev) { flow.lastStock = { prev, at: Date.now() }; }
+function undoStock() {
+  if (!flow.lastStock) return;
+  S.setStock(flow.lastStock.prev); flow.lastStock = null;
+  V.chime('undo'); render();
+  const m = L.undone(L.stockTitle); toast(m, 'warn'); say(m);
+}
+const newName_ = l => (l.newItem ? newItemName(l.newItem) : '');
+/** "5 मैगी खराब हो गई", "3 पारले जी कम करो": stock goes out without a sale. Never below zero. */
+function stockOut(p) {
+  const c = cat(), st = S.get().stock;
+  const unknown = p.lines.filter(l => !l.id).map(newName_).filter(Boolean);
+  const delta = stockDelta(p.lines.filter(l => l.id && c[l.id]), c);
+  const ids = Object.keys(delta);
+  const untracked = ids.filter(id => st[id] === undefined), live = ids.filter(id => st[id] !== undefined);
+  const parts = [];
+  if (live.length) {
+    const next = {}, short = [];
+    for (const id of live) {
+      if (delta[id] > st[id] + 1e-9) short.push(L.stockShort(itemName(id), fmtQty(st[id]), unitName(c[id].unit)));
+      next[id] = Math.max(0, st[id] - delta[id]);
+    }
+    const prev = S.setStock(next);
+    rememberStock(prev);
+    const now = S.get().stock;
+    parts.push(L.stockRemoved(live.map(id => L.stockNow(itemName(id), fmtQty(now[id]), unitName(c[id].unit))).join(', ')));
+    if (short.length) parts.push(L.stockShortSay(short));
+    const w = lowWarnText(Object.fromEntries(live.map(id => [id, prev[id] - now[id]])));
+    if (w) parts.push(w.trim());
+  }
+  if (untracked.length) parts.push(L.notTracked(itemName(untracked[0])));
+  if (unknown.length) parts.push(L.unknownItem(unknown[0]));
+  if (!parts.length) { toast(L.notUnderstood, 'warn'); return say(L.notUnderstood); }
+  V.chime(live.length ? 'ok' : 'err'); render();
+  const msg = parts.join(' ');
+  toast(msg, live.length ? 'ok' : 'warn', live.length ? { undo: 'stock', act: 'undo-stock' } : {});
+  say(msg);
+}
+/** "पारले जी का स्टॉक 40 है", "मैगी खत्म हो गई": set the count (an item not counted yet starts being counted). */
+function stockSet(p) {
+  const c = cat(), next = {}, skipped = [];
+  for (const l of p.lines) {
+    if (!l.id || !c[l.id]) { if (l.newItem) skipped.push(newName_(l)); continue; }
+    const q = l.qty === 0 ? 0 : baseQty(l, c);
+    if (q === null || q === undefined || Number.isNaN(q)) { skipped.push(itemName(l.id)); continue; }
+    next[l.id] = q;
+  }
+  const ids = Object.keys(next);
+  if (!ids.length) {
+    const m = skipped.length ? L.unknownItem(skipped[0]) : L.notUnderstood;
+    toast(m, 'warn'); return say(m);
+  }
+  const prev = S.setStock(next);
+  rememberStock(prev);
+  const now = S.get().stock;
+  let msg = L.stockSetMsg(ids.map(id => L.stockNow(itemName(id), fmtQty(now[id]), unitName(c[id].unit))).join(', '));
+  const went = Object.fromEntries(ids.filter(id => prev[id] !== undefined && prev[id] > now[id]).map(id => [id, prev[id] - now[id]]));
+  const zeroNew = ids.filter(id => prev[id] === undefined && now[id] === 0).map(itemName);
+  msg += lowWarnText(went) + (zeroNew.length ? L.outWarn(zeroNew) : '');
   V.chime('ok'); render();
   toast(msg, 'ok', { undo: 'stock', act: 'undo-stock' });
   say(msg);
@@ -918,6 +993,99 @@ function openStock(spoken) {
     const few = low.filter(x => x.qty > 0).map(x => L.lowItem(itemName(x.id), fmtQty(x.qty), unitName(c[x.id].unit)));
     say(low.length ? ((out.length ? L.outWarn(out) : '') + (few.length ? L.lowWarn(few) : '')).trim() : L.allStocked);
   }
+}
+// ---- the inventory page: every item, its count, − / + and a box to type the count
+const INV_UNITS = ['packet', 'piece', 'kg', 'l', 'bottle', 'bag', 'dozen'];
+function openInventory() { closeSheet(); ui.view = 'inventory'; render(); window.scrollTo({ top: 0 }); }
+function viewInventory() {
+  const c = cat(), st = S.get().stock;
+  const low = lowStock(st, c), lowIds = new Set(low.map(x => x.id));
+  const items = Object.values(c).filter(it => it.unit);
+  const byName = (a, b) => itemName(a.id).localeCompare(itemName(b.id));
+  const counted = items.filter(it => st[it.id] !== undefined).sort((a, b) => (lowIds.has(b.id) - lowIds.has(a.id)) || (st[a.id] === 0 ? -1 : 0) - (st[b.id] === 0 ? -1 : 0) || byName(a, b));
+  const rest = items.filter(it => st[it.id] === undefined).sort(byName);
+  const outN = counted.filter(it => st[it.id] === 0).length;
+  const priceTxt = it => (it.price === null || it.price === undefined ? L.noPriceShort : `${money(it.price)} / ${unitName(it.unit)}`);
+  const row = it => {
+    const q = st[it.id], name = itemName(it.id), isLow = lowIds.has(it.id), out = q === 0;
+    return `<li class="inv-row ${out ? 'out' : isLow ? 'low' : ''}" data-flash="i-${esc(it.id)}">
+      <span class="info"><span class="name">${esc(name)}${it.custom ? ` <span class="badge">${esc(L.newItem)}</span>` : ''}</span>
+        <span class="meta">${esc(priceTxt(it))}${out ? ` · <b class="flag">${esc(L.outLbl)}</b>` : isLow ? ` · <b class="flag">${esc(L.lowTitle)}</b>` : ''}</span></span>
+      <span class="stepper">
+        <button class="step" data-act="inv-step" data-id="${esc(it.id)}" data-d="-1" aria-label="${esc(L.lessOf(name))}" ${q <= 0 ? 'disabled' : ''}>${icon('minus', 20, 2.6)}</button>
+        <input class="inv-qty num" data-iid="${esc(it.id)}" inputmode="decimal" enterkeyhint="done" value="${esc(fmtQty(q))}" aria-label="${esc(L.countOf(name, unitName(it.unit)))}">
+        <button class="step" data-act="inv-step" data-id="${esc(it.id)}" data-d="1" aria-label="${esc(L.moreOf(name))}">${icon('plus', 20, 2.6)}</button>
+      </span>
+      <span class="u">${esc(unitName(it.unit))}</span></li>`;
+  };
+  const restRow = it => `<li class="inv-row idle"><span class="info"><span class="name">${esc(itemName(it.id))}</span><span class="meta">${esc(priceTxt(it))}</span></span>
+      <button class="btn secondary small" data-act="inv-track" data-id="${esc(it.id)}">${icon('plus', 18, 2.4)}${esc(L.startCount)}</button></li>`;
+  return `<div class="sub-top"><button class="back" data-act="home" aria-label="${esc(L.back)}">${icon('back', 26)}</button><h1>${esc(L.invTitle)}</h1></div>
+    ${munimBar(false)}
+    <section class="inv-stats" aria-label="${esc(L.invTitle)}">
+      <div class="stat"><strong class="num">${counted.length}</strong><span>${esc(L.invCounted)}</span></div>
+      <div class="stat ${low.length - outN ? 'is-warn' : ''}"><strong class="num">${low.length - outN}</strong><span>${esc(L.lowTitle)}</span></div>
+      <div class="stat ${outN ? 'is-bad' : ''}"><strong class="num">${outN}</strong><span>${esc(L.outLbl)}</span></div>
+    </section>
+    <div class="inv-actions">
+      <button class="btn primary" data-act="inv-add">${icon('plus', 22, 2.4)}${esc(L.addItemBtn)}</button>
+      <button class="btn secondary" data-act="price-list">${esc(L.priceList)}</button>
+      ${low.length ? `<button class="btn whatsapp" data-act="send-order">${icon('send', 20)}${esc(L.orderBtn)}</button>` : ''}
+    </div>
+    <details class="card inv-voice"><summary>${icon('mic', 20, 2.2)}<b>${esc(L.invVoiceTitle)}</b></summary>
+      <ul>${L.invVoiceEx.map(x => `<li>“${esc(x)}”</li>`).join('')}</ul><p class="sub">${esc(L.invVoiceNote)}</p></details>
+    <section class="section"><div class="list-head"><h2>${esc(L.invCounted)}</h2><span>${counted.length}</span></div>
+      ${counted.length ? `<ul class="card list inv-list">${counted.map(row).join('')}</ul>` : `<div class="card empty">${esc(L.invNone)}</div>`}</section>
+    ${rest.length ? `<section class="section"><div class="list-head"><h2>${esc(L.invNotCounted)}</h2><span>${rest.length}</span></div>
+      <ul class="card list inv-list">${rest.map(restRow).join('')}</ul></section>` : ''}`;
+}
+/** A count typed or stepped on the inventory page. */
+function setCount(id, q) {
+  const it = cat()[id];
+  if (!it || q === null || q === undefined || Number.isNaN(q) || q < 0 || q > 1e6) { render(); return; }
+  const before = S.get().stock[id];
+  if (before !== undefined && Math.abs(before - q) < 1e-9) return;
+  rememberStock(S.setStock({ [id]: q }));
+  ui.flash = 'i-' + id;
+  render();
+  const msg = L.stockNow(itemName(id), fmtQty(S.get().stock[id]), unitName(it.unit));
+  toast(msg, 'ok', { undo: 'stock', act: 'undo-stock' });
+}
+function openAddItem(err = '') {
+  const v = ui.addItem || { name: '', unit: 'packet', price: '', qty: '' };
+  ui.addItem = v;
+  openSheet(`<h2>${esc(L.addItemTitle)}</h2><p class="sub">${esc(L.addItemHint)}</p>
+    <label class="field"><span>${esc(L.itemNameLbl)}</span><input class="input" id="ai-name" value="${esc(v.name)}" maxlength="40" autocomplete="off" placeholder="${esc(L.itemNamePh)}"></label>
+    <div class="field"><span>${esc(L.unitLbl)}</span><div class="seg wrap" role="group">${INV_UNITS.map(u => `<button type="button" data-act="ai-unit" data-u="${u}" aria-pressed="${v.unit === u}">${esc(unitName(u))}</button>`).join('')}</div></div>
+    <div class="two">
+      <label class="field"><span>${esc(L.priceLbl(unitName(v.unit)))}</span><input class="input num" id="ai-price" inputmode="decimal" value="${esc(v.price)}" placeholder="₹"></label>
+      <label class="field"><span>${esc(L.openingLbl)}</span><input class="input num" id="ai-qty" inputmode="decimal" value="${esc(v.qty)}" placeholder="0"></label>
+    </div>
+    ${err ? `<p class="login-err" role="alert">${esc(err)}</p>` : ''}
+    <div class="actions one"><button class="btn primary full" data-act="ai-save">${esc(L.save)}</button></div>`, 'add-item');
+}
+function readAddItem() {
+  const v = ui.addItem || {};
+  const n = $('#ai-name'), pr = $('#ai-price'), q = $('#ai-qty');
+  if (n) v.name = n.value; if (pr) v.price = pr.value; if (q) v.qty = q.value;
+  return v;
+}
+function saveAddItem() {
+  const v = readAddItem();
+  const name = String(v.name || '').trim().replace(/\s+/g, ' ');
+  const price = v.price === '' ? null : parseFloat(v.price), qty = v.qty === '' ? null : parseFloat(v.qty);
+  if (!name || name.length < 2) return openAddItem(L.itemNameNeed);
+  if (price !== null && (Number.isNaN(price) || price <= 0 || price > 1e6)) return openAddItem(L.badNumber);
+  if (qty !== null && (Number.isNaN(qty) || qty < 0 || qty > 1e6)) return openAddItem(L.badNumber);
+  const it = S.addItem({ name, unit: v.unit || 'packet', price });
+  syncCatalog();
+  if (qty !== null) rememberStock(S.setStock({ [it.id]: qty }));
+  else if (S.get().stock[it.id] === undefined) S.setStock({ [it.id]: 0 });
+  ui.addItem = null;
+  closeSheet();
+  ui.view = 'inventory'; ui.flash = 'i-' + it.id; render();
+  const msg = L.itemAdded(itemName(it.id), fmtQty(S.get().stock[it.id]), unitName(it.unit));
+  V.chime('ok'); toast(msg); say(msg);
 }
 function sendOrder() {
   const c = cat(), s = S.get();
@@ -1071,8 +1239,33 @@ if (typeof window !== 'undefined') {
   setInterval(() => { if (localStorage.getItem(DIRTY)) pushNow(); }, 30000);
 }
 
+// "The shop is online": while the owner is logged in with the app open, it checks in once a minute,
+// and customers see a green dot next to the shop's name (red when it hasn't checked in for 3 minutes, or after logout).
+let lastPing = 0;
+async function pingShop(force) {
+  const sess = API.session();
+  if (role() !== 'shopkeeper' || !sess || API.expired(sess) || sess.user.local || !navigator.onLine) return;
+  if (!force && Date.now() - lastPing < 50000) return;
+  lastPing = Date.now();
+  try { await API.call('POST', '/shop/ping'); } catch (e) { lastPing = 0; }
+}
+// A customer's list of shops refreshes once a minute, so the dots stay current.
+function refreshPortal() {
+  if (role() !== 'customer' || !ui.portal || ui.portal.loading || document.hidden || !navigator.onLine) return;
+  if (ui.portal.open) {
+    const id = ui.portal.open;
+    API.call('GET', `/me/shops/${encodeURIComponent(id)}`).then(d => { if (ui.portal && ui.portal.open === id) { ui.portal.detail = d; render(); } }, () => {});
+  } else if (ui.portal.shops) loadPortal();
+}
+if (typeof window !== 'undefined') {
+  setInterval(() => { pingShop(); refreshPortal(); }, 60000);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) { pingShop(true); refreshPortal(); } });
+  window.addEventListener('online', () => pingShop(true));
+}
+
 /** After a shopkeeper logs in: bring this phone's ledger in line with the server's copy. */
 async function loadShop(sess) {
+  pingShop(true);
   ui.loading = true;
   try {
     const local = S.get();
@@ -1303,6 +1496,8 @@ async function loadPortal() {
   render();
 }
 const balLabel = b => (b > 0 ? L.oweAmt(b) : b < 0 ? L.advanceAmt(b) : L.settledLbl);
+// Green: the shopkeeper is logged in with the app open. Red: not right now. Always with words, never colour alone.
+const presenceDot = on => `<span class="presence ${on ? 'on' : 'off'}" role="img" aria-label="${esc(on ? L.shopOnline : L.shopOffline)}" title="${esc(on ? L.shopOnline : L.shopOffline)}"></span>`;
 function viewPortal() {
   const p = ui.portal;
   const sess = API.session();
@@ -1314,8 +1509,8 @@ function viewPortal() {
   const shops = p.shops || [];
   const rows = shops.map(s => `<li><button class="row" data-act="portal-open" data-id="${esc(s.id)}">
       ${s.logo ? `<img class="avatar shop-logo" src="${esc(s.logo)}" alt="">` : `<span class="avatar" aria-hidden="true">${esc(initial(lang() === 'en' ? s.latin || s.name : s.name))}</span>`}
-      <span class="info"><span class="name">${esc(lang() === 'en' ? s.latin || s.name : s.name)}</span>
-        <span class="meta">${esc([L.paidTotal(s.paid), s.lastAt ? L.lastOn(dateLabel(new Date(s.lastAt).getTime(), lang())) : ''].filter(Boolean).join(' · '))}</span></span>
+      <span class="info"><span class="name">${esc(lang() === 'en' ? s.latin || s.name : s.name)}${presenceDot(s.online)}</span>
+        <span class="meta">${esc([s.online ? L.shopOnline : L.shopOffline, L.paidTotal(s.paid), s.lastAt ? L.lastOn(dateLabel(new Date(s.lastAt).getTime(), lang())) : ''].filter(Boolean).join(' · '))}</span></span>
       <span class="amt num ${s.balance > 0 ? '' : s.balance < 0 ? 'adv' : 'zero'}">${esc(balLabel(s.balance))}</span></button></li>`).join('');
   return `<div class="portal">
     <header class="top"><div class="brand"><span class="logo">${icon('mic', 24, 2.2)}</span><div><h1>${esc((sess.user && sess.user.name) || L.myShops)}</h1><p>${esc(L.appName)}</p></div></div>
@@ -1342,7 +1537,8 @@ function viewPortalShop() {
       <span class="right"><span class="amt num ${e.type}">${e.type === 'credit' ? '+' : '−'}${money(e.amount)}</span></span></div></li>`;
   }).join('');
   return `<div class="portal"><div class="sub-top"><button class="back" data-act="portal-back" aria-label="${esc(L.back)}">${icon('back', 26)}</button>
-      ${d.shop.logo ? `<img class="sub-logo shop-logo" src="${esc(d.shop.logo)}" alt="">` : ''}<h1>${esc(name)}</h1></div>
+      ${d.shop.logo ? `<img class="sub-logo shop-logo" src="${esc(d.shop.logo)}" alt="">` : ''}<h1>${esc(name)}${presenceDot(d.shop.online)}</h1></div>
+    <p class="presence-line ${d.shop.online ? 'on' : 'off'}">${esc(d.shop.online ? L.shopOnlineLong : L.shopOfflineLong)}</p>
     ${d.shop.photo ? `<div class="shop-front"><img src="${esc(d.shop.photo)}" alt="${esc(L.pfPhoto)}"></div>` : ''}
     <section class="hero card">
       <div class="big num ${d.balance > 0 ? '' : d.balance < 0 ? 'adv' : 'zero'}">${esc(balLabel(d.balance))}</div>
@@ -1406,7 +1602,7 @@ async function autoPay(cid, amount, transcript) {
   counter.lastAuto = { id: e.id, at: Date.now() };
   V.chime('ok'); V.vibrate(35);
   const bal = S.balance(cid);
-  if (!counter.on) { ui.view = 'customer'; ui.cid = cid; ui.flash = 'e-' + e.id; } else { ui.view = 'home'; ui.flash = 'c-' + cid; }
+  if (!always()) { ui.view = 'customer'; ui.cid = cid; ui.flash = 'e-' + e.id; } else { ui.view = 'home'; ui.flash = 'c-' + cid; }
   render();
   const msg = L.upiAuto(nm(c), amount, bal);
   toast(msg, 'ok', { undo: e.id });
@@ -1459,7 +1655,7 @@ function upiAssign(cid) {
   const c = S.customer(cid);
   const e = S.addEntry({ cid, type: 'payment', amount: p.amount, items: [], via: 'upi', transcript: p.transcript, at: p.at });
   V.chime('ok');
-  if (counter.on) { ui.view = 'home'; ui.flash = 'c-' + cid; } else { ui.view = 'customer'; ui.cid = cid; ui.flash = 'e-' + e.id; }
+  if (always()) { ui.view = 'home'; ui.flash = 'c-' + cid; } else { ui.view = 'customer'; ui.cid = cid; ui.flash = 'e-' + e.id; }
   render();
   const msg = L.saved({ type: 'payment', name: nm(c) }, S.balance(cid));
   toast(msg, 'ok', { undo: e.id }); say(msg);
@@ -1873,7 +2069,8 @@ function commit() {
   const bal = S.balance(c.id);
   const msg = L.saved({ type: e.type, name: nm(c) }, bal);
   const secs = raceStop(true);
-  ui.view = 'customer'; ui.cid = c.id; ui.flash = 'e-' + e.id;
+  // hands-free (मुनीम जी or the soundbox): stay on home, ready for the next entry
+  if (always()) { ui.view = 'home'; ui.flash = 'c-' + c.id; } else { ui.view = 'customer'; ui.cid = c.id; ui.flash = 'e-' + e.id; }
   render(); window.scrollTo({ top: 0 });
   toast(secs ? `${msg} · ${L.savedIn(secs)}` : msg, 'ok', { undo: e.id });
   if (e.type === 'credit' && consentOn() && R.canRecord()) return askConsent(e, c, msg + warn);
@@ -2005,6 +2202,7 @@ function showTop(mode) {
 // ---- undo the last entry
 function askUndo() {
   const e = S.lastEntry();
+  if (flow.lastStock && (!e || flow.lastStock.at > e.at)) return undoStock(); // "गलती हो गई" right after a stock change
   if (!e) { toast(L.nothingToUndo, 'warn'); return say(L.nothingToUndo); }
   const c = S.customer(e.cid);
   const desc = L.entryDesc(nm(c), e);
@@ -2272,6 +2470,12 @@ const actions = {
     if (flow.xray && box) box.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
   },
   stock: () => openStock(false),
+  inventory: () => openInventory(),
+  'inv-step': el => { const id = el.dataset.id, q = S.get().stock[id] || 0; setCount(id, Math.max(0, Math.round((q + Number(el.dataset.d)) * 1000) / 1000)); },
+  'inv-track': el => setCount(el.dataset.id, 0),
+  'inv-add': () => { ui.addItem = null; openAddItem(); },
+  'ai-unit': el => { readAddItem(); ui.addItem.unit = el.dataset.u; openAddItem(); },
+  'ai-save': () => saveAddItem(),
   trends: () => openTrends('week'),
   'trend-period': el => openTrends(el.dataset.p),
   'send-order': () => sendOrder(),
@@ -2282,13 +2486,7 @@ const actions = {
     V.chime('undo'); render();
     const m = L.undone(`${L.cashLbl} ${money(sale.total)}`); toast(m, 'warn'); say(m);
   },
-  'undo-stock': () => {
-    $('#toast').classList.remove('on');
-    if (!flow.lastStock) return;
-    S.adjustStock(flow.lastStock, -1); flow.lastStock = null;
-    V.chime('undo'); render();
-    const m = L.undone(L.stockTitle); toast(m, 'warn'); say(m);
-  },
+  'undo-stock': () => { $('#toast').classList.remove('on'); undoStock(); },
   'pl-save': () => {
     const c = cat();
     document.querySelectorAll('.price-in').forEach(inp => {
@@ -2296,7 +2494,7 @@ const actions = {
       const it = c[inp.dataset.pid];
       if (it && !isNaN(v) && v > 0 && v !== it.price) S.setPrice(it.id, v);
     });
-    syncCatalog(); closeSheet(); toast(L.save);
+    syncCatalog(); closeSheet(); render(); toast(L.save);
   },
   'price-yes': () => { cancelListening(); V.stopSpeaking(); savePrice(); },
   'use-bill': () => { const p = flow.pending; cancelListening(); V.stopSpeaking(); p.amount = p.bill.total; p.fromBill = true; p.fixes = []; showConfirm(); },
@@ -2351,6 +2549,7 @@ document.addEventListener('input', ev => {
 document.addEventListener('change', ev => {
   if (ev.target.id === 'upi') render();
   if (ev.target.id === 'pf-logo' || ev.target.id === 'pf-photo') profileImage(ev.target);
+  if (ev.target.classList.contains('inv-qty')) setCount(ev.target.dataset.iid, ev.target.value.trim() === '' ? NaN : parseFloat(ev.target.value.replace(',', '.')));
 });
 
 document.addEventListener('keydown', ev => {
@@ -2359,6 +2558,8 @@ document.addEventListener('keydown', ev => {
     if (ev.target.id === 'new-name') actions['add-new-name']();
     if (ev.target.id === 'm-amt') actions['m-go']();
     if (ev.target.id === 'e-amt') actions['e-save']();
+    if (ev.target.classList && ev.target.classList.contains('inv-qty')) ev.target.blur(); // commits through "change"
+    if (ev.target.id === 'ai-name' || ev.target.id === 'ai-price' || ev.target.id === 'ai-qty') saveAddItem();
   }
   if (ev.key === 'Escape') {
     if ($('#listen').classList.contains('on')) { cancelListening(); hideListen(); }
@@ -2396,6 +2597,7 @@ setInterval(() => { if (role() && API.expired() && navigator.onLine && !flow.she
 syncCatalog();
 if (params.get('lang') && LANGS[params.get('lang')]) S.setPref('lang', params.get('lang'));
 render();
+pingShop(true); // the shop shows online to its customers as soon as the app opens
 
 if ('serviceWorker' in navigator && location.protocol !== 'file:') {
   window.addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));

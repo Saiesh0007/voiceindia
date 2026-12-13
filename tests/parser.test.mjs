@@ -408,6 +408,52 @@ test('stock in, cash sales, stock and sales questions', () => {
   assert.equal(p('आज का हिसाब').intent, 'daily_summary');
 });
 
+test('inventory by voice: stock out, set the count, finished, new items, and never a person', () => {
+  const L = r => r.lines.map(l => [l.id || (l.newItem && l.newItem.name), l.qty, l.unit]);
+  // stock going out without a sale
+  for (const [text, line] of [['5 मैगी खराब हो गई', ['noodles', 5, null]], ['2 पैकेट दूध फट गया', ['milk', 2, 'packet']], ['3 पारले जी कम करो', ['parleg', 3, null]],
+    ['5 मैगी हटाओ', ['noodles', 5, null]], ['1 दर्जन अंडे टूट गए', ['eggs', 1, 'dozen']], ['remove 5 maggi', ['noodles', 5, null]], ['5 maggi damaged', ['noodles', 5, null]],
+    ['5 मॅगी खराब झाल्या', ['noodles', 5, null]], ['3 पारले जी कमी करा', ['parleg', 3, null]], ['2 kilo cheeni kam karo', ['sugar', 2, 'kg']],
+    ['आधा किलो चीनी खराब', ['sugar', 0.5, 'kg']], ['3 मैगी वापस भेजी', ['noodles', 3, null]], ['पारले जी 3 खराब', ['parleg', 3, null]]]) {
+    const r = p(text);
+    assert.equal(r.intent, 'stock_out', text);
+    assert.deepEqual(L(r)[0], line, text);
+    assert.equal(r.newName, null, text + ': no new customer');
+  }
+  // setting the count
+  for (const [text, lines] of [['पारले जी का स्टॉक 40 है', [['parleg', 40, null]]], ['पारले जी का स्टॉक 40 कर दो', [['parleg', 40, null]]],
+    ['मैगी 20 पैकेट बची है', [['noodles', 20, 'packet']]], ['set maggi stock to 20', [['noodles', 20, null]]], ['पारले जी 40 उरले आहेत', [['parleg', 40, null]]],
+    ['मैगी का स्टॉक 0 कर दो', [['noodles', 0, null]]], ['आटा 5 किलो बचा है', [['atta', 5, 'kg']]], ['parle g ka stock 40 hai', [['parleg', 40, null]]],
+    ['मैगी खत्म हो गई', [['noodles', 0, null]]], ['चीनी खत्म', [['sugar', 0, null]]], ['मॅगी संपली', [['noodles', 0, null]]], ['Maggi khatam ho gayi', [['noodles', 0, null]]]]) {
+    const r = p(text);
+    assert.equal(r.intent, 'stock_set', text);
+    assert.deepEqual(L(r), lines, text);
+  }
+  const two = p('पारले जी 30 और मैगी 20 बचे हैं');
+  assert.deepEqual(L(two).sort(), [['noodles', 20, null], ['parleg', 30, null]], 'two items, each with its own count');
+  // questions stay questions; "about to run out" isn't "finished"
+  for (const text of ['क्या मैगी खत्म हो गई', 'पारले जी कितने बचे हैं', 'मैगी खत्म होने वाली है', 'पारले जी किती उरले', 'parle g ka stock kitna hai', 'कौन सा सामान कम है'])
+    assert.equal(p(text).intent, 'stock_query', text);
+  // new items arriving, in either word order; a price is still a price
+  for (const text of ['नया सामान पोहा 10 किलो आया', 'पोहा 10 किलो आया', 'सामान पोहा 10 किलो आया', '10 किलो पोहा आया']) {
+    const r = p(text);
+    assert.equal(r.intent, 'stock_in', text);
+    assert.deepEqual(L(r), [['पोहा', 10, 'kg']], text);
+  }
+  assert.equal(p('नया सामान साबुन 20 पीस आया').intent, 'stock_in', 'a quantity that arrived, not a price');
+  assert.equal(p('नया सामान पोहा 50 रुपये किलो').intent, 'set_price');
+  assert.equal(p('stock mein 10 maggi aur 5 parle g jodo').intent, 'stock_in');
+  // with a person in the sentence it is never stock
+  assert.equal(p('सुनीता का 200 कम करो').intent, 'add_payment');
+  assert.equal(p('सुनीता को 5 मैगी').intent, 'add_credit');
+  assert.equal(p('रमेश 500 आया').intent, 'add_payment');
+  assert.equal(p('Vikas ne 500 diye').intent, 'add_payment');
+  assert.equal(p('सुनीता को सामान 200').intent, 'add_credit');
+  // hands-free: the same sentences after "मुनीम जी"
+  assert.equal(p(wakeSplit('मुनीम जी, 2 पारले जी कम करो').rest).intent, 'stock_out');
+  assert.equal(p(wakeSplit('मुनीम जी मैगी खत्म हो गई').rest).intent, 'stock_set');
+});
+
 test('stock movement and low stock', () => {
   const cat = buildCatalog();
   assert.deepEqual(stockDelta([{ id: 'eggs', qty: 2, unit: 'dozen' }, { id: 'parleg', qty: null, unit: null, worth: 50 }], cat), { eggs: 24, parleg: 5 });

@@ -14,7 +14,7 @@ The REST API behind Bolo Khata, for building another client such as a Flutter ap
 4. [Customer](#customer) · `/me`
 5. [Admin](#admin) · `/admin`
 6. [The ledger format used by sync](#the-ledger-format-used-by-sync)
-7. [Features built in the app, from this data](#features-built-in-the-app-from-this-data): the account statement and its PDF, the weekly reminder prompt, hands-free "मुनीम जी", full names
+7. [Features built in the app, from this data](#features-built-in-the-app-from-this-data): the account statement and its PDF, the weekly reminder prompt, hands-free "मुनीम जी", full names, inventory by voice, the shop's online dot
 8. [Notes for a Flutter app](#notes-for-a-flutter-app)
 
 ---
@@ -179,6 +179,14 @@ How the web app backs up and restores. One request each way. The format is descr
 
 > **PUT replaces the shop's entire ledger.** Anything not in the uploaded copy is deleted. See [Notes for a Flutter app](#notes-for-a-flutter-app) before mixing this with the routes below.
 
+### Online status (the green dot customers see)
+
+| Method & path | Body | Returns |
+|---|---|---|
+| `POST /shop/ping` | (none) | `{ "ok": true, "online": true }`. Marks the shop as online now |
+
+While the shopkeeper is logged in and the app is open, call this **once a minute** (and again when the app comes back to the foreground or the network returns). A shop counts as online for **3 minutes** after its last check-in, so customers see it go red a few minutes after the app is closed. Logging in marks the shop online at once; logging out marks it offline at once, unless the owner is still logged in on another phone. Only a shopkeeper token works: a customer gets `403`, no token `401`. See [the shop's online dot](#the-shops-online-dot).
+
 ### Customers
 
 | Method & path | Body / query | Returns |
@@ -329,12 +337,13 @@ All under `/me`, with a **customer** token. These routes show every shop whose c
 
 | Method & path | Returns |
 |---|---|
-| `GET /me/shops` | `{ "shops": [ { "id", "name", "latin", "upi", "logo", "address", "balance", "paid", "lastAt" } ], "totalDue" }` |
-| `GET /me/shops/:shopId` | `{ "shop": { "id", "name", "latin", "upi", "logo", "photo", "address", "lat", "lng" }, "balance", "entries": [ { "id", "type", "amount", "items", "lines", "at" } ] }`, latest 200 first. `404` if the customer isn't on that shop's list |
+| `GET /me/shops` | `{ "shops": [ { "id", "name", "latin", "upi", "logo", "address", "balance", "paid", "lastAt", "online", "seenAt" } ], "totalDue" }` |
+| `GET /me/shops/:shopId` | `{ "shop": { "id", "name", "latin", "upi", "logo", "photo", "address", "lat", "lng", "online", "seenAt" }, "balance", "entries": [ { "id", "type", "amount", "items", "lines", "at" } ] }`, latest 200 first. `404` if the customer isn't on that shop's list |
 
 - `balance` is positive when the customer owes the shop.
 - `paid` is the total of the customer's payments at that shop.
 - To offer UPI payment, build `upi://pay?pa=<upi>&pn=<shop name>&am=<balance>&cu=INR` when `upi` is set.
+- `online` is `true` while the shopkeeper is logged in with the app open (see [`POST /shop/ping`](#online-status-the-green-dot-customers-see)). Show a **green** dot next to the shop's name when it is `true` and a **red** one when it is `false`, always with words too ("दुकान ऑनलाइन" / "दुकान ऑफ़लाइन"), never colour alone. `seenAt` is the last check-in, or `null` after logout. Refresh the list once a minute while it is on screen.
 - `logo` (in the list) and `photo`, `address`, `lat`, `lng` (on the shop's page) come from the shop profile. The list leaves out the photo to stay light. Show the map and a directions button when `lat`/`lng` are set, and the address on its own otherwise.
 
 ---
@@ -516,6 +525,39 @@ When a sentence names a customer, the words right after the first name decide wh
 | "आशा ताईंच्या नावावर 300" | Asha tai | Asha tai (honorifics with Marathi or Hindi case endings are not surnames) |
 
 The new customer always keeps the whole name that was said. If only a first name was said and it's taken, the app asks for the full name.
+
+### Inventory by voice
+
+The same sentences work with the mic button, typed, and hands-free after "मुनीम जी". They change the stock in the ledger on the phone (then sync), or call `POST /shop/stock/in` and `PUT /shop/stock/:itemId` on the API. None of them asks for "हाँ": each change is said back at once with an **Undo** (the button, or saying "गलती हो गई" / "undo" right after it).
+
+| Said (examples) | Intent | What happens |
+|---|---|---|
+| "50 पैकेट पारले जी आया", "stock mein 10 maggi aur 5 parle g jodo" | `stock_in` | adds to the count; an item not counted yet starts being counted |
+| "नया सामान पोहा 10 किलो आया", "पोहा 10 किलो आया" | `stock_in` | an item the shop doesn't have yet is **learned** (name and unit) and counted |
+| "नया सामान पोहा 50 रुपये किलो" | `set_price` | a new item with its price (a price needs a ₹ / रुपये / भाव word) |
+| "5 मैगी खराब हो गई", "2 पैकेट दूध फट गया", "1 दर्जन अंडे टूट गए", "3 पारले जी कम करो", "remove 5 maggi", "5 मॅगी खराब झाल्या", "3 मैगी वापस भेजी" | `stock_out` | takes stock out **without a sale** (damaged, expired, returned to the supplier, used) |
+| "पारले जी का स्टॉक 40 है", "मैगी 20 पैकेट बची है", "set maggi stock to 20", "पारले जी 40 उरले आहेत", "पारले जी 30 और मैगी 20 बचे हैं" | `stock_set` | sets the exact count, for example after counting the shelf |
+| "मैगी खत्म हो गई", "चीनी खत्म", "मॅगी संपली" | `stock_set` (0) | marks the item finished |
+| "पारले जी कितने बचे हैं", "कौन सा सामान कम है" | `stock_query` | says the count, or what is low |
+| "4 पारले जी नकद" | `cash_sale` | a cash sale, which also takes the stock out |
+
+Rules the app follows:
+1. **Never below zero.** Taking out more than there is stops at 0 and says how many there were ("मैगी सिर्फ़ 7 पैकेट थे, इसलिए शून्य कर दिया").
+2. **A person in the sentence means it is never stock.** "सुनीता का 200 कम करो" is a payment; "सुनीता को 5 मैगी" is credit.
+3. **Questions stay questions:** "क्या मैगी खत्म हो गई?" asks; "मैगी खत्म होने वाली है" (about to run out) changes nothing.
+4. **An item that isn't counted** ("5 कुरकुरे खराब" when Kurkure has no count) changes nothing and says so. **An item that isn't in the list** at all is never invented by a stock-out; the app says to add it first.
+5. Units convert: "1 दर्जन अंडे" is 12 eggs, "आधा किलो" is 0.5 kg.
+6. After a change that leaves an item low or finished, the app says so ("ऑर्डर कर लीजिए").
+
+The web app's parser rules are in `parseSimple()` in [app/js/parser.js](../app/js/parser.js) (`STOCK_OUT`, `STOCKW`, `LEFTW`, `KHATAM`), with tests in [tests/parser.test.mjs](../tests/parser.test.mjs).
+
+**The inventory page** (the 📦 स्टॉक button in the bottom bar) lists every counted item with − / + and a box to type the count, low and finished items first; other items have "गिनती शुरू करें" to start counting. It also adds a new item (name, unit, price, opening count), opens the price list, and sends the supplier order on WhatsApp.
+
+**The bottom bar** has five buttons: लिखकर (type) · स्टॉक (inventory, with a badge for low items) · the big mic · दुकान (the shop profile) · हाथ से (by hand).
+
+### The shop's online dot
+
+In the customer's app, each shop has a dot next to its name: **green** "दुकान ऑनलाइन" while the shopkeeper is logged in with the app open, **red** "दुकान ऑफ़लाइन" otherwise. On the shop's own page a line says "दुकानदार अभी ऐप पर हैं" or "… नहीं हैं". The shopkeeper's app calls `POST /shop/ping` when it opens and then once a minute; the customer's app refreshes its list once a minute and when it comes back to the foreground. The status is the same for every customer of the shop and shows nothing else about the shopkeeper.
 
 ### Other client-side pieces
 

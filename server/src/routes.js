@@ -42,6 +42,7 @@ async function loginReply(user) {
   const out = { token: s.token, expiresAt: s.expiresAt, user: { id: user.id, role: user.role, name: user.name, phone: user.phone || null } };
   if (user.role === 'shopkeeper') {
     const shop = s.shop;
+    if (shop) await q('update shops set seen_at = now() where id = $1', [shop.id]);
     out.shop = shop ? { id: shop.id, name: shop.name, latin: shop.latin, lang: shop.lang, demo: shop.is_demo } : null;
   }
   return out;
@@ -109,7 +110,16 @@ api.post('/api/auth/admin/login', async ctx => {
   return loginReply(r.user);
 });
 
-api.post('/api/auth/logout', async ctx => { role('shopkeeper', 'customer', 'admin')(ctx); await endSession(ctx.user); return { ok: true }; });
+api.post('/api/auth/logout', async ctx => {
+  role('shopkeeper', 'customer', 'admin')(ctx);
+  await endSession(ctx.user);
+  // the shop goes offline for its customers at once, unless the owner is still logged in on another phone
+  if (ctx.user.role === 'shopkeeper' && ctx.user.shop_id) {
+    await q(`update shops set seen_at = null where id = $1
+      and not exists (select 1 from sessions where user_id = $2 and expires_at > now())`, [ctx.user.shop_id, ctx.user.id]);
+  }
+  return { ok: true };
+});
 
 api.get('/api/auth/me', async ctx => {
   role('shopkeeper', 'customer', 'admin')(ctx);
@@ -187,6 +197,13 @@ api.put('/api/shop/profile', async ctx => {
 // One round trip each: the session already knows the shop.
 const sessionShop = ctx => { role('shopkeeper')(ctx); if (!ctx.user.shop_id) throw new HttpError(404, 'no_shop'); return { id: ctx.user.shop_id }; };
 api.get('/api/shop/sync', async ctx => ({ state: await exportState({ query: q }, sessionShop(ctx)) }));
+// "The shop is online": the app checks in once a minute while the owner is logged in and it is open.
+const ONLINE_SQL = "(s.seen_at is not null and s.seen_at > now() - interval '3 minutes')";
+api.post('/api/shop/ping', async ctx => {
+  const shop = sessionShop(ctx);
+  await q('update shops set seen_at = now() where id = $1', [shop.id]);
+  return { ok: true, online: true };
+});
 api.put('/api/shop/sync', async ctx => {
   const saved = await importState({ query: q }, sessionShop(ctx), ctx.body.state);
   return { ok: true, saved, syncedAt: new Date().toISOString() };
@@ -489,26 +506,27 @@ api.get('/api/shop/trends', async ctx => {
 // ================================================================ customers: every shop they owe
 api.get('/api/me/shops', async ctx => {
   role('customer')(ctx);
-  const r = await q(`select s.id, s.name, s.latin, s.upi, s.logo, s.address,
+  const r = await q(`select s.id, s.name, s.latin, s.upi, s.logo, s.address, ${ONLINE_SQL} as online, s.seen_at,
       coalesce(sum(case when e.type = 'credit' then e.amount when e.type = 'payment' then -e.amount end), 0) as balance,
       coalesce(sum(e.amount) filter (where e.type = 'payment'), 0) as paid, max(e.at) as last_at
     from customers cu join shops s on s.id = cu.shop_id left join entries e on e.customer_id = cu.id
     where cu.phone = $1 group by s.id order by balance desc`, [ctx.user.phone]);
   const shops = r.rows.map(x => ({ id: x.id, name: x.name, latin: x.latin, upi: x.upi || null, logo: x.logo || null, address: x.address || '',
-    balance: money(x.balance), paid: money(x.paid), lastAt: x.last_at }));
+    balance: money(x.balance), paid: money(x.paid), lastAt: x.last_at, online: !!x.online, seenAt: x.seen_at }));
   return { shops, totalDue: money(shops.reduce((a, s) => a + Math.max(0, s.balance), 0)) };
 });
 api.get('/api/me/shops/:shopId', async ctx => {
   role('customer')(ctx);
   if (!/^[0-9a-f-]{36}$/i.test(ctx.params.shopId)) throw notFound('no_shop');
-  const shop = (await q('select id, name, latin, upi, logo, photo, address, lat, lng from shops where id = $1', [ctx.params.shopId])).rows[0];
+  const shop = (await q(`select s.id, s.name, s.latin, s.upi, s.logo, s.photo, s.address, s.lat, s.lng, ${ONLINE_SQL} as online, s.seen_at
+    from shops s where s.id = $1`, [ctx.params.shopId])).rows[0];
   if (!shop) throw notFound('no_shop');
   const e = await q(`select e.client_id, e.type, e.amount, e.items, e.lines, e.at from entries e join customers cu on cu.id = e.customer_id
     where cu.shop_id = $1 and cu.phone = $2 order by e.at desc limit 200`, [shop.id, ctx.user.phone]);
   if (!e.rows.length && !(await q('select 1 from customers where shop_id = $1 and phone = $2', [shop.id, ctx.user.phone])).rows[0]) throw notFound('no_shop');
   const balance = e.rows.reduce((a, x) => a + (x.type === 'credit' ? x.amount : -x.amount), 0);
   return { shop: { id: shop.id, name: shop.name, latin: shop.latin, upi: shop.upi || null, logo: shop.logo || null, photo: shop.photo || null,
-    address: shop.address || '', lat: shop.lat ?? null, lng: shop.lng ?? null }, balance: money(balance),
+    address: shop.address || '', lat: shop.lat ?? null, lng: shop.lng ?? null, online: !!shop.online, seenAt: shop.seen_at }, balance: money(balance),
     entries: e.rows.map(x => ({ id: x.client_id, type: x.type, amount: x.amount, items: x.items, lines: x.lines, at: x.at })) };
 });
 

@@ -205,6 +205,16 @@ export function adjustStock(delta, sign) {
   }
   persist();
 }
+/** Set exact counts, { itemId: qty }; undefined stops counting that item. Returns the counts before, for undo. */
+export function setStock(map) {
+  const s = get(), prev = {};
+  for (const [id, q] of Object.entries(map || {})) {
+    prev[id] = s.stock[id];
+    if (q === undefined || q === null || Number.isNaN(q)) delete s.stock[id]; else s.stock[id] = r3(Math.max(0, q));
+  }
+  persist();
+  return prev;
+}
 /** The part of a stock change that applies to tracked items. */
 export function tracked(delta) {
   const s = get();
