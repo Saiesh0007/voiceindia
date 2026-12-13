@@ -622,3 +622,14 @@ img.avatar.shop-logo { object-fit: cover; padding: 0; background: #fff; }
 .say-row { display: flex; gap: 8px; align-items: flex-start; margin: 8px 0; }
 .say-row textarea { flex: 1; }
 .mic-small.listening { background: var(--udhaar-tint); border-color: var(--udhaar); }
+
+/* ---- home: the shop's logo opens its profile; messages can be closed or swiped away */
+.logo-btn { padding: 0; border: 0; background: none; border-radius: 20px; flex: none; display: grid; cursor: pointer; }
+.logo-btn:active { transform: scale(.96); }
+.logo-btn:focus-visible { outline: 3px solid var(--pen); outline-offset: 2px; }
+.quick { grid-template-columns: 1fr; }
+.toast { touch-action: none; user-select: none; }
+.toast.dragging { transition: none !important; }
+.toast .toast-x { flex: none; width: 36px; height: 36px; margin: -4px -6px -4px 0; padding: 0; display: grid; place-items: center; border-radius: 12px; text-decoration: none; opacity: .75; }
+.toast .toast-x:hover, .toast .toast-x:focus-visible { opacity: 1; background: rgba(0, 0, 0, .06); }
+.side-badge.new { background: var(--pen); }

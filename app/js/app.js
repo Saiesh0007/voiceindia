@@ -97,10 +97,49 @@ function toast(msg, kind = 'ok', opts = {}) {
   const el = $('#toast');
   el.className = 'toast ' + kind;
   el.innerHTML = `<span class="tick">${icon(kind === 'ok' ? 'check' : 'alert', 18, 2.6)}</span><span class="msg">${esc(msg)}</span>` +
-    (opts.undo ? `<button data-act="${opts.act || 'undo-entry'}" data-id="${esc(opts.undo)}">${esc(L.undo)}</button>` : '');
+    (opts.undo ? `<button data-act="${opts.act || 'undo-entry'}" data-id="${esc(opts.undo)}">${esc(L.undo)}</button>` : '') +
+    `<button class="toast-x" data-act="toast-close" aria-label="${esc(L.close)}">${icon('close', 18, 2.4)}</button>`;
+  el.style.transform = ''; el.style.opacity = '';
   requestAnimationFrame(() => el.classList.add('on'));
   clearTimeout(toastTimer);
   toastTimer = setTimeout(() => el.classList.remove('on'), opts.undo ? 7000 : 4200);
+}
+
+function hideToast() {
+  const el = $('#toast');
+  clearTimeout(toastTimer);
+  el.style.transform = ''; el.style.opacity = '';
+  el.classList.remove('on', 'dragging');
+}
+// Swipe a message away: sideways or up.
+if (typeof document !== 'undefined') {
+  let sw = null;
+  document.addEventListener('pointerdown', e => {
+    const el = e.target.closest && e.target.closest('#toast.on');
+    if (!el || e.target.closest('button')) return;
+    sw = { x: e.clientX, y: e.clientY, id: e.pointerId, dx: 0, dy: 0 };
+    el.classList.add('dragging');
+    clearTimeout(toastTimer);
+  });
+  document.addEventListener('pointermove', e => {
+    if (!sw || e.pointerId !== sw.id) return;
+    sw.dx = e.clientX - sw.x; sw.dy = Math.min(0, e.clientY - sw.y);
+    const el = $('#toast');
+    el.style.transform = `translate(calc(-50% + ${sw.dx}px), ${sw.dy}px)`;
+    el.style.opacity = String(Math.max(0.2, 1 - Math.max(Math.abs(sw.dx) / 220, -sw.dy / 90)));
+  });
+  const end = e => {
+    if (!sw || e.pointerId !== sw.id) return;
+    const gone = Math.abs(sw.dx) > 70 || sw.dy < -36;
+    sw = null;
+    const el = $('#toast');
+    el.classList.remove('dragging');
+    if (gone) return hideToast();
+    el.style.transform = ''; el.style.opacity = '';
+    toastTimer = setTimeout(hideToast, 3000);
+  };
+  document.addEventListener('pointerup', end);
+  document.addEventListener('pointercancel', end);
 }
 
 // ---------------------------------------------------------------- render
@@ -177,7 +216,7 @@ function viewHome() {
       <span class="amt num ${bal === 0 ? 'zero' : bal < 0 ? 'adv' : ''}">${bal === 0 ? '—' : money(bal)}</span></button></li>`;
   };
   return `<header class="top">
-      <div class="brand">${shopLogo()}<div><h1>${esc(lang() === 'en' ? s.shop.latin || s.shop.name : s.shop.name)}</h1><p>${esc(L.appName)} · <span id="sync-chip" class="sync-chip ${sync.status}">${esc((API.session() || { user: {} }).user.local ? L.syncLocal : L.sync[sync.status])}</span></p></div></div>
+      <div class="brand"><button class="logo-btn" data-act="profile" aria-label="${esc(L.profileTitle)}">${shopLogo()}</button><div><h1>${esc(lang() === 'en' ? s.shop.latin || s.shop.name : s.shop.name)}</h1><p>${esc(L.appName)} · <span id="sync-chip" class="sync-chip ${sync.status}">${esc((API.session() || { user: {} }).user.local ? L.syncLocal : L.sync[sync.status])}</span></p></div></div>
       <div class="top-actions">
         <button class="icon-btn ${counter.on ? 'on' : ''}" data-act="counter" aria-pressed="${counter.on}" aria-label="${esc(L.counter)}">${icon('speaker', 22)}</button>
         <button class="icon-btn" data-act="reminders" aria-label="${esc(L.remindersTitle)}">${icon('bell')}${anyToRemind ? '<span class="dot"></span>' : ''}</button>
@@ -197,9 +236,7 @@ function viewHome() {
       <div class="tile jama" data-tile="paid"><span class="label">${icon('down', 18, 2.4)}${esc(L.todayPaid)}</span><strong class="num">${money(tt.paid)}</strong></div>
     </section>
     <div class="quick">
-      <button class="quick-btn" data-act="inventory">${icon('box', 20)}<span>${esc(L.stockTitle)}</span>${lowN ? `<span class="badge low">${esc(L.lowCount(lowN))}</span>` : ''}</button>
       <button class="quick-btn" data-act="trends">${icon('chart', 20)}<span>${esc(L.trendsBtn)}</span></button>
-      <button class="quick-btn orders-btn" data-act="orders">${icon('cart', 20)}<span>${esc(L.ordersBtn)}</span>${newOrders().length + openNotes().length ? `<span class="badge new">${newOrders().length + openNotes().length}</span>` : ''}</button>
     </div>
     <section class="section">
       <div class="list-head"><h2>${esc(L.dues)}</h2><span>${esc(L.totalLine('', due.length)).replace(/^(\S*)\s?/, (m, w) => esc(w) + ' <b class="num">' + money(total) + '</b> ')}</span></div>
@@ -211,12 +248,13 @@ function viewHome() {
 // The bottom bar: type · stock · the big mic · shop profile · by hand
 function viewDock() {
   const lowN = lowStock(S.get().stock, cat()).length;
-  const inv = ui.view === 'inventory';
+  const inv = ui.view === 'inventory', ords = ui.view === 'orders';
+  const ordN = newOrders().length + openNotes().length;
   return `<nav class="dock five" aria-label="${esc(L.appName)}">
-    <button class="side" data-act="type"><span>${icon('keyboard', 24)}</span><span>${esc(L.type)}</span></button>
+    <button class="side ${ords ? 'on' : ''}" data-act="orders" aria-current="${ords ? 'page' : 'false'}"><span>${icon('cart', 24)}${ordN ? `<b class="side-badge num new" aria-label="${esc(L.ordNewH)}">${ordN}</b>` : ''}</span><span>${esc(L.ordersBtn)}</span></button>
     <button class="side ${inv ? 'on' : ''}" data-act="inventory" aria-current="${inv ? 'page' : 'false'}"><span>${icon('box', 24)}${lowN ? `<b class="side-badge num" aria-label="${esc(L.lowCount(lowN))}">${lowN}</b>` : ''}</span><span>${esc(L.stockTitle)}</span></button>
     <div class="mic-wrap"><button class="mic" id="mic" aria-label="${esc(L.holdToTalk)}">${icon('mic', 38, 2.2)}</button><span>${esc(L.holdToTalk)}</span></div>
-    <button class="side" data-act="profile"><span>${icon('shop', 24)}</span><span>${esc(L.shopBtn)}</span></button>
+    <button class="side" data-act="type"><span>${icon('keyboard', 24)}</span><span>${esc(L.type)}</span></button>
     <button class="side" data-act="manual"><span>${icon('keypad', 24)}</span><span>${esc(L.keypad)}</span></button>
   </nav>`;
 }
@@ -3064,6 +3102,7 @@ const actions = {
   stock: () => openStock(false),
   inventory: () => openInventory(),
   orders: () => openOrdersPage(),
+  'toast-close': () => hideToast(),
   'ord-open': el => openOrder(el.dataset.id, false),
   'ord-yes': () => acceptOrder(false),
   'ord-no': () => declineOrder(),

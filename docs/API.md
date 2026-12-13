@@ -630,7 +630,7 @@ The web app's parser rules are in `parseSimple()` in [app/js/parser.js](../app/j
 
 **The inventory page** (the 📦 स्टॉक button in the bottom bar) lists every counted item with − / + and a box to type the count, low and finished items first; other items have "गिनती शुरू करें" to start counting. It also adds a new item (name, unit, price, opening count), opens the price list, and sends the supplier order on WhatsApp.
 
-**The bottom bar** has five buttons: लिखकर (type) · स्टॉक (inventory, with a badge for low items) · the big mic · दुकान (the shop profile) · हाथ से (by hand).
+**The bottom bar** has five buttons: ऑर्डर (orders, with a badge for new orders and open customer notes) · स्टॉक (inventory, with a badge for low items) · the big mic · लिखकर (type) · हाथ से (by hand). The shop's logo at the top left opens the shop profile. Messages (toasts) have an × and can be swiped away sideways or up.
 
 ### The shop's online dot
 
