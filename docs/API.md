@@ -548,7 +548,24 @@ Fully automatic sending (no tap) would need the WhatsApp Business Platform. It i
 
 ### Getting started by voice
 
-No new API. The first screen's **मुनीम जी से बात करें** (and the login screen's **मुनीम जी से बोलकर लॉगिन करें**) runs a spoken flow on the phone: a one-line introduction, the language (`langFromReply`; nothing said → Hindi, stored as the `lang` preference), the role (`roleFromReply`), new or existing (`accountReply`), then each field with `nameFromReply`, `phoneIn` and `digitsIn` from app/js/parser.js. Names and numbers are read back for a yes; a new PIN is said twice and never read aloud. It then calls the same `/auth/...` routes as the form. After login, hands-free मुनीम जी is on and its on/off choice is kept on the phone (`bolokhata.munimPref`); customers ask their balance, a shop's balance or place an order with "मुनीम जी, …". A web page can't speak before the first tap, so the flow starts from that button; an Android app can start it on first launch.
+No new API. The first screen's **मुनीम जी से बात करें** (and the login screen's **मुनीम जी से बोलकर लॉगिन करें**) runs a spoken flow on the phone: a one-line introduction, the language (`langFromReply`; nothing said → Hindi, stored as the `lang` preference), the role (`roleFromReply`), new or existing (`accountReply`), then each field with `nameFromReply`, `phoneIn` and `digitsIn` from app/js/parser.js. Names and numbers are read back for a yes; a new PIN is said twice and never read aloud. It then calls the same `/auth/...` routes as the form. After login, hands-free मुनीम जी is on and its on/off choice is kept on the phone for each account (`bolokhata.munimPref.<role>.<phone>`), so on a shared phone one person's choice never switches it on for another.
+
+### The customer's मुनीम जी: orders and notes by voice
+
+No new API: the same `/me/...` routes as the buttons. With मुनीम जी on (or the **बोलकर पूछें** button), the customer can say:
+
+| Said | What happens |
+|---|---|
+| "शर्मा किराना से 2 मैगी मँगाना है" | The order form opens with "2 मैगी"; "“2 मैगी”। शर्मा किराना को भेज दूँ?" → **हाँ** sends it (`POST /me/shops/:id/orders`). Anything else said replaces the text ("और …" adds to it); **नहीं** sends nothing |
+| "मैंने 200 रुपये भेज दिए" | "I paid" with ₹200 (the balance if no amount is said) → **हाँ** → `POST /me/shops/:id/notes` `kind: paid` |
+| "20 तारीख तक दे दूँगा", "शुक्रवार तक", "एक हफ़्ते में", "कल" | A promise; the date comes from `dateFromReply()` and an amount said with it from `promiseAmount()` (otherwise the balance). No date said → "कब तक देंगे?" |
+| "आखिरी एंट्री गलत है" | Reads the latest entry, asks what is wrong, reads the answer back → **हाँ** → `kind: wrong` with that entry |
+| "सामान नहीं मिला" / "सामान मिल गया" | For the latest accepted order not yet marked: asks what was missing (or for any feedback) and sends it (`POST /me/orders/:id/received`) |
+| "ऑर्डर रद्द करो" | The latest new order: "रद्द कर दूँ?" → **हाँ** → `POST /me/orders/:id/cancel` |
+
+The shop is the one named, the one open, or the only one; with several and none named, मुनीम जी asks which. Each form stays on screen, so a tap still works at every step.
+
+On the shop's phone, with मुनीम जी on, each new message is read out once (seen ids kept in `bolokhata.seenNotes`): "I paid ₹200. जमा लिखूँ?" → **हाँ** writes the jama and marks the note done; "the ₹500 entry is wrong: … खाता खोलूँ?" → **हाँ** opens that customer's khata; a promise is read out and kept; and whether an order arrived, with the customer's feedback. A web page can't speak before the first tap, so the flow starts from that button; an Android app can start it on first launch.
 
 ### Hands-free: "मुनीम जी"
 

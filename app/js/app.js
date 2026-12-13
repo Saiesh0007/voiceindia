@@ -3,7 +3,7 @@
 
 import * as S from './store.js';
 import { t, LANGS, money, dateLabel, shortDate } from './i18n.js';
-import { parseBest, parseYesNo, parseAmount, parseChoice, parseName, parseLater, setCatalog, wakeSplit, phoneIn, digitsIn, langFromReply, roleFromReply, accountReply, nameFromReply } from './parser.js';
+import { parseBest, parseYesNo, parseAmount, parseChoice, parseName, parseLater, setCatalog, wakeSplit, phoneIn, digitsIn, langFromReply, roleFromReply, accountReply, nameFromReply, dateFromReply, promiseAmount } from './parser.js';
 import { priceLines, unitPrice, toBase } from './pricing.js';
 import { matchPayment } from './match.js';
 import { stockDelta, lowStock, lowAt, trends, baseQty } from './insights.js';
@@ -1363,7 +1363,188 @@ async function portalAsk() {
   autoLang(res.alternatives[0]);
   return answerCustomer(res.alternatives);
 }
+// ---- the customer's मुनीम जी does the rest by voice too: send an order, "I paid", "I'll pay by …",
+// "this entry is wrong", "it arrived / didn't", "cancel the order". Each one is read back and goes
+// to the shop only on "हाँ"; the form stays on screen, so a tap works at every step.
+const CV = {
+  cancel: /रद्द|कैंसल|कैन्सल|कॅन्सल|cancel|radd/i,
+  notGot: /(नहीं|नही|नाही|nahi|nahin|not)\s*(मिला|मिली|मिले|आया|आई|आए|mila|mili|aaya|aya|received|arrived)|मिळाले नाही|मिळालं नाही|मिळाला नाही|मिळाली नाही|आले नाही|आलं नाही|आली नाही|didn'?t (get|receive|come|arrive)|never (came|arrived)|haven'?t (got|received)/i,
+  got: /मिल गया|मिल गई|मिल गयी|मिल गए|सामान मिला|ऑर्डर मिला|आ गया|आ गई|आ गए|पहुँच गया|पहुंच गया|mil gaya|mil gayi|aa gaya|received|got (it|the|my|everything)|arrived|मिळाले|मिळालं|मिळाला|मिळाली|पोहोचलं|पोहोचले/i,
+  wrong: /गलत|ग़लत|galat|wrong|चुकीच|चुकलं|mistake|गड़बड़|गडबड/i,
+  promise: /दूँगा|दूंगा|दूँगी|दूंगी|दुंगा|दुंगी|dunga|dungi|will pay|i'?ll pay|pay (you )?(by|on|next|tomorrow|in)|देईन|देतो|देते|देऊ|देणार|भरेन|चुका दूँगा|चुका दूंगा/i,
+  paid: /भेज दिए|भेज दिया|भेजे हैं|भेजे है|भेज दी है|दे दिए|दे दिया|दे दी है|चुका दिए|चुका दिया|जमा कर दिए|जमा कर दिया|पे कर दिया|पे कर दिए|पेमेंट कर दिया|bhej diye|bhej diya|de diye|de diya|chuka diye|pay kar diya|paid|i sent|sent (the |you )?(money|payment|rs|₹)|पाठवले|पाठवलेत|पैसे दिले|भरले/i
+};
+const shopNamed = alts => {
+  const shops = (ui.portal || {}).shops || [];
+  const keys = new Set(alts.join(' ').split(/\s+/).map(w => tkey(w)).filter(k => k && k.length > 2));
+  return shops.find(sh => [sh.name, sh.latin].filter(Boolean).join(' ').split(/\s+/).some(w => { const k = tkey(w); return k.length > 2 && keys.has(k); })) || null;
+};
+/** Which shop this is about: the one named, the one open, the only one, or asked for. Opens it. */
+async function custShop(alts) {
+  const p = ui.portal || {}, shops = p.shops || [];
+  let sh = shopNamed(alts) || (p.open && p.detail ? shops.find(x => x.id === p.open) || { id: p.open } : shops.length === 1 ? shops[0] : null);
+  if (!sh && shops.length) {
+    await say(L.vWhichShop);
+    const res = V.canListen() ? await V.listen(lang(), { maxMs: 8000, onInterim: x => setMunimText('“' + x + '”') }) : { error: 'unsupported' };
+    if (!res.error) sh = shopNamed(res.alternatives);
+    if (!sh) { say(L.vNoSuchShop); return null; }
+  }
+  if (!sh) return null;
+  // always the latest: an order may have been accepted since the page was opened
+  if (ui.portal.open === sh.id && ui.portal.detail) { try { ui.portal.detail = await API.call('GET', `/me/shops/${encodeURIComponent(sh.id)}`); render(); } catch (e) { /* the copy on screen will do */ } }
+  else await openPortalShop(sh.id);
+  return ui.portal.detail && ui.portal.open === sh.id ? ui.portal.detail : null;
+}
+/** Put the listening strip above a form's buttons. */
+function addEar() { const a = document.querySelector('#sheet-root .sheet-body .actions'); if (a && !document.querySelector('#sheet-root .ear')) a.insertAdjacentHTML('beforebegin', earHTML(L.sayYesNo)); }
+/** Say a line, then listen once in this form; silence calls handler([]). */
+function custSheetAsk(line, handler) {
+  const gen = flow.gen, sheet = flow.sheet;
+  earHandler = handler; earLabel = L.sayYesNo;
+  return say(line).then(async () => {
+    if (gen !== flow.gen || flow.sheet !== sheet || !V.canListen() || flow.micBlocked) return;
+    const my = ++flow.token;
+    setEar(true, esc(L.listeningShort) + '…');
+    const res = await V.listen(lang(), { onInterim: x => setEar(true, `<span class="heard">“${esc(x)}”</span>`), maxMs: 9000 });
+    if (my !== flow.token || gen !== flow.gen || flow.sheet !== sheet) return;
+    setEar(false, esc(L.sayYesNo));
+    if (res.error) {
+      if (res.error === 'denied' || res.error === 'network') { flow.micBlocked = true; toast(res.error === 'denied' ? L.micDenied : L.netErr, 'warn'); return; }
+      if (res.error === 'aborted') return;
+      return handler([]);
+    }
+    handler(res.alternatives);
+  });
+}
+const ynOf = alts => alts.map(a => parseYesNo(a)).find(Boolean) || null;
+const ORD_STRIP = /^(मँगा|मंगा|मँगवा|मंगवा|ऑर्डर|आर्डर|order|चाहिए|chahiye|हवे|हवं|पाठवा|भेज|bhej|mangwa|manga|से|कडून|from|please|प्लीज़|मुझे|mujhe|मला|है|हैं|करना|करो|दो|देना|ना|i|want|need|to)/i;
+function orderText(said, d) {
+  const shopKeys = new Set([d.shop.name, d.shop.latin].filter(Boolean).join(' ').split(/\s+/).map(w => tkey(w)).filter(k => k && k.length > 2));
+  return String(said || '').split(/\s+/).filter(w => !shopKeys.has(tkey(w)) && !ORD_STRIP.test(w)).join(' ').replace(/^[,\s]+|[,\s]+$/g, '');
+}
+function voiceOrder(text) {
+  const d = ui.portal.detail;
+  myOrderSheet(text); addEar();
+  let tries = 0;
+  const line = () => { const cur = String(($('#my-ord-text') || {}).value || '').trim(); return cur ? L.vOrdConfirm(cur, shopNameOf(d)) : L.vOrdWhat; };
+  const handler = alts => {
+    if (flow.sheet !== 'my-order') return;
+    const box = $('#my-ord-text'), cur = box ? box.value.trim() : '', yn = ynOf(alts);
+    if (yn === 'yes' && cur) return sendMyOrder();
+    if (yn === 'no') { closeSheet(); return say(L.vNotSent); }
+    const said = alts[0] ? orderText(alts[0], d) : '';
+    if (said && box) box.value = /^(और|aur|and|आणि|ani|plus)\b/i.test(said) && cur ? cur + ', ' + said.replace(/^\S+\s*/, '') : said;
+    if (++tries > 3) return; // the form stays for a tap
+    custSheetAsk(line(), handler);
+  };
+  return custSheetAsk(line(), handler);
+}
+function voicePaid(alts) {
+  const d = ui.portal.detail;
+  myPaidSheet(); addEar();
+  const said = alts.map(a => parseAmount(a)).find(a => a > 0);
+  if (said) $('#my-paid-amt').value = said;
+  let tries = 0;
+  const amt = () => Number(String(($('#my-paid-amt') || {}).value || '').replace(/[^\d.]/g, ''));
+  const line = () => (amt() > 0 ? L.vPaidConfirm(amt(), shopNameOf(d)) : L.vPaidHowMuch);
+  const handler = alts2 => {
+    if (flow.sheet !== 'my-paid') return;
+    const yn = ynOf(alts2), a = alts2.map(x => parseAmount(x)).find(x => x > 0);
+    if (a) $('#my-paid-amt').value = a;
+    else if (yn === 'yes' && amt() > 0) return sendMyPaid();
+    else if (yn === 'no') { closeSheet(); return say(L.vNotSent); }
+    if (++tries > 3) return;
+    custSheetAsk(line(), handler);
+  };
+  return custSheetAsk(line(), handler);
+}
+function voicePromise(alts) {
+  myPromiseSheet(); addEar();
+  const okDate = x => x && x >= isoIn(0) && x <= isoIn(90);
+  const setFrom = list => {
+    const dt = list.map(a => dateFromReply(a)).find(okDate), a = list.map(x => promiseAmount(x)).find(x => x > 0);
+    if (dt) $('#my-prom-date').value = dt;
+    if (a) $('#my-prom-amt').value = a;
+    return !!(dt || a);
+  };
+  let have = !!alts.map(a => dateFromReply(a)).find(okDate);
+  setFrom(alts);
+  let tries = 0;
+  const line = () => (have ? L.vPromConfirm(Number(String($('#my-prom-amt').value).replace(/[^\d.]/g, '')) || null, dueDateText($('#my-prom-date').value)) : L.vPromWhen);
+  const handler = alts2 => {
+    if (flow.sheet !== 'my-promise') return;
+    const yn = ynOf(alts2);
+    if (alts2.some(a => okDate(dateFromReply(a)))) have = true;
+    if (setFrom(alts2)) { /* read back the change */ }
+    else if (yn === 'yes' && have) return sendMyPromise();
+    else if (yn === 'no') { closeSheet(); return say(L.vNotSent); }
+    if (++tries > 3) return;
+    custSheetAsk(line(), handler);
+  };
+  return custSheetAsk(line(), handler);
+}
+function voiceWrong() {
+  const d = ui.portal.detail, e = (d.entries || [])[0];
+  if (!e) return say(L.vNoEntries);
+  myWrongSheet(e.id); addEar();
+  const desc = (e.type === 'credit' ? L.credit : L.payment) + ' ' + money(e.amount) + ', ' + dateLabel(new Date(e.at).getTime(), lang());
+  let tries = 0;
+  const handler = alts => {
+    if (flow.sheet !== 'my-wrong') return;
+    const box = $('#my-wrong-note'), cur = box ? box.value.trim() : '', yn = ynOf(alts);
+    if (cur && yn === 'yes') return sendMyWrong();
+    if (yn === 'no' && (!alts[0] || alts[0].trim().split(/\s+/).length < 3)) { closeSheet(); return say(L.vNotSent); }
+    if (alts[0] && alts[0].trim() && box) box.value = alts[0].trim();
+    if (++tries > 3) return;
+    const now = box ? box.value.trim() : '';
+    custSheetAsk(now ? L.vWrongConfirm(now) : L.vWrongWhat(desc), handler);
+  };
+  return custSheetAsk(L.vWrongWhat(desc), handler);
+}
+function voiceReceived(got) {
+  const d = ui.portal.detail, o = (d.orders || []).find(x => x.status === 'accepted' && (x.received === null || x.received === undefined));
+  if (!o) return say(L.vNoOrderWait);
+  myReceivedSheet(o.id, got); addEar();
+  return custSheetAsk(got ? L.vGotAsk(o.text) : L.vNotGotAsk(o.text), alts => {
+    if (flow.sheet !== 'my-recv') return;
+    const said = (alts[0] || '').trim(), yn = ynOf(alts);
+    if (said && !(yn === 'no' && said.split(/\s+/).length < 3) && !(yn === 'yes' && said.split(/\s+/).length < 2)) $('#my-fb').value = said;
+    return sendMyReceived();
+  });
+}
+function voiceCancel() {
+  const d = ui.portal.detail, o = (d.orders || []).find(x => x.status === 'new');
+  if (!o) return say(L.vNoOrderNew);
+  openSheet(`<h2>${esc(L.ordCancel)}</h2><p class="sub">“${esc(o.text)}”</p>${earHTML(L.sayYesNo)}
+    <div class="actions"><button class="btn secondary" data-act="close-sheet">${esc(L.cancel)}</button><button class="btn danger" data-act="my-ord-cancel" data-id="${esc(o.id)}">${esc(L.ordCancel)}</button></div>`, 'my-cancel');
+  let tries = 0;
+  const handler = alts => {
+    if (flow.sheet !== 'my-cancel') return;
+    const yn = ynOf(alts);
+    if (yn === 'yes') return portalPost(`/me/orders/${encodeURIComponent(o.id)}/cancel`, {}, L.ordCancelled);
+    if (yn === 'no') { closeSheet(); return say(L.vKept); }
+    if (++tries > 2) return;
+    custSheetAsk(L.vCancelAsk(o.text), handler);
+  };
+  return custSheetAsk(L.vCancelAsk(o.text), handler);
+}
+/** "I paid", "I'll pay by …", "wrong", "arrived", "cancel": true when it was one of these. */
+async function custVoiceAct(alts) {
+  const all = alts.join(' ');
+  const act = CV.cancel.test(all) ? 'cancel' : CV.notGot.test(all) ? 'notgot' : CV.got.test(all) ? 'got' : CV.wrong.test(all) ? 'wrong'
+    : CV.promise.test(all) ? 'promise' : CV.paid.test(all) ? 'paid' : null;
+  if (!act) return false;
+  const d = await custShop(alts);
+  if (!d) return true;
+  if (act === 'cancel') voiceCancel();
+  else if (act === 'notgot' || act === 'got') voiceReceived(act === 'got');
+  else if (act === 'wrong') voiceWrong();
+  else if (act === 'promise') voicePromise(alts);
+  else voicePaid(alts);
+  return true;
+}
 async function answerCustomer(alts) {
+  if (await custVoiceAct(alts)) return;
   const p = ui.portal || {}, shops = p.shops || [];
   const keys = new Set(alts.join(' ').split(/\s+/).map(w => tkey(w)).filter(k => k && k.length > 2));
   const named = shops.find(sh => [sh.name, sh.latin].filter(Boolean).join(' ').split(/\s+/).some(w => { const k = tkey(w); return k.length > 2 && keys.has(k); }));
@@ -1374,11 +1555,7 @@ async function answerCustomer(alts) {
     if (target && (!p.open || p.open !== target.id)) await openPortalShop(target.id);
     const d = ui.portal.detail;
     if (!d) return;
-    const shopKeys = new Set([d.shop.name, d.shop.latin].filter(Boolean).join(' ').split(/\s+/).map(w => tkey(w)).filter(k => k && k.length > 2));
-    const ORDW = /^(मँगा|मंगा|मँगवा|मंगवा|ऑर्डर|आर्डर|order|चाहिए|chahiye|हवे|हवं|पाठवा|भेज|bhej|mangwa|manga|से|कडून|from|please|प्लीज़|मुझे|mujhe|मला|है|हैं|करना|करो|दो|देना|ना|i|want|need|to)/i;
-    const text = alts[0].split(/\s+/).filter(w => !shopKeys.has(tkey(w)) && !ORDW.test(w)).join(' ').replace(/^[,\s]+|[,\s]+$/g, '');
-    myOrderSheet(text);
-    return say(L.orderCheckSay);
+    return voiceOrder(orderText(alts[0], d));
   }
   if (named) {
     await openPortalShop(named.id);
@@ -2995,6 +3172,7 @@ async function loadInbox() {
   finally { inbox.busy = false; }
   if (['home', 'orders', 'customer', 'reminders'].includes(ui.view) && !document.querySelector('#app input:focus, #app textarea:focus')) render();
   announceOrders();
+  announceNotes();
 }
 // A new order: open it and say it (hands-free too), unless something else is on screen; then try at the next check.
 function announceOrders() {
@@ -3005,6 +3183,51 @@ function announceOrders() {
   markSeen(o.id);
   V.chime('ok'); V.vibrate(40);
   openOrder(o.id, true);
+}
+
+// With मुनीम जी on, what customers tell the shop is read out too: "I paid" (write jama?), "wrong
+// entry" (open the khata?), a promise, and whether an order arrived. Each only once.
+const SEEN_N = 'bolokhata.seenNotes';
+const seenNotes = () => { try { return new Set(JSON.parse(localStorage.getItem(SEEN_N) || '[]')); } catch (e) { return new Set(); } };
+function markNoteSeen(id) { const s = seenNotes(); s.add(id); localStorage.setItem(SEEN_N, JSON.stringify([...s].slice(-300))); }
+function announceNotes() {
+  if (role() !== 'shopkeeper' || !always() || flow.sheet || !$('#listen').hidden || V.isSpeaking()) return;
+  const seen = seenNotes(), recent = iso => iso && Date.now() - new Date(iso).getTime() < 86400000;
+  const n = inbox.notes.slice().reverse().find(x => x.status === 'open' && !seen.has(x.id) && recent(x.createdAt));
+  if (n) { markNoteSeen(n.id); return sayNote(n); }
+  const o = inbox.orders.slice().reverse().find(x => x.status === 'accepted' && x.received !== null && x.received !== undefined && !seen.has('fb-' + x.id) && recent(x.receivedAt));
+  if (o) {
+    markNoteSeen('fb-' + o.id);
+    const m = o.received ? L.vFbGot(whoOf(o), o.feedback) : L.vFbNot(whoOf(o), o.feedback);
+    V.chime(o.received ? 'ok' : 'warn'); toast(m, o.received ? 'ok' : 'warn'); say(m);
+  }
+}
+function sayNote(n) {
+  const c = custOf(n), who = whoOf(n);
+  V.chime('ok'); V.vibrate(30);
+  if (n.kind === 'promise' || !c || (n.kind === 'paid' && !(n.amount > 0))) {
+    const m = n.kind === 'promise' ? L.vNotePromise(who, n.amount, dueDateText(n.dueDate))
+      : n.kind === 'paid' ? L.vNotePaid(who, n.amount || 0, n.note).replace(/[^।.?]*\?$/, '') : L.vNoteWrong(who, '', n.note).replace(/[^।.?]*\?$/, '');
+    toast(m); return say(m);
+  }
+  const e = n.entryId ? S.get().entries.find(x => x.id === n.entryId) : null;
+  const what = n.kind === 'paid' ? L.vNotePaid(who, n.amount, n.note)
+    : L.vNoteWrong(who, e ? (e.type === 'credit' ? L.credit : L.payment) + ' ' + money(e.amount) : '', n.note);
+  openSheet(`<h2>${esc(L.vNoteTitle(who))}</h2><p class="sub">${esc(what)}</p>${earHTML(L.sayYesNo)}
+    <div class="actions"><button class="btn secondary" data-act="close-sheet">${esc(L.later)}</button>
+      ${n.kind === 'paid' ? `<button class="btn primary" data-act="note-jama" data-id="${esc(n.id)}">${esc(L.noteJamaBtn)}</button>`
+        : `<button class="btn primary" data-act="open" data-id="${esc(c.id)}">${esc(L.noteSeeEntry)}</button>`}</div>`, 'note');
+  flow.pending = null;
+  let tries = 0;
+  const handler = alts => {
+    if (flow.sheet !== 'note') return;
+    const yn = ynOf(alts);
+    if (yn === 'yes') { closeSheet(); if (n.kind === 'paid') return noteJama(n.id); ui.view = 'customer'; ui.cid = c.id; render(); window.scrollTo({ top: 0 }); return; }
+    if (yn === 'no' || parseLater(alts[0] || '')) { closeSheet(); return say(L.vNoteLater); }
+    if (++tries > 2) return;
+    listenInSheet(handler, L.sayYesNo);
+  };
+  sayThenListen(what, handler, L.sayYesNo);
 }
 
 /** What मुनीम जी checks in an order: each item against the shelf and the price list, and the customer's khata. */

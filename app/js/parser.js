@@ -1093,6 +1093,70 @@ export function nameFromReply(text) {
   return out.map(w => (/^[a-z]/.test(w) ? w[0].toUpperCase() + w.slice(1) : w)).join(' ').trim().slice(0, 80);
 }
 
+// ------------------------------------------------------------------ "by when I'll pay": a date from the words
+const WEEKDAY = [['ravivar', 'रविवार', 'sunday', 'itvar', 'इतवार'], ['somvar', 'सोमवार', 'monday'], ['mangalvar', 'मंगलवार', 'मंगळवार', 'tuesday'],
+  ['budhvar', 'बुधवार', 'wednesday'], ['guruvar', 'गुरुवार', 'brihaspativar', 'बृहस्पतिवार', 'thursday'], ['shukravar', 'शुक्रवार', 'friday'],
+  ['shanivar', 'शनिवार', 'saturday']].map(set);
+const TOMORROW = set(['kal', 'कल', 'tomorrow', 'udya', 'उद्या']);
+const DAY_AFTER = set(['parson', 'परसों', 'parso', 'परसो', 'parva', 'परवा', 'परवा']);
+const TODAY = set(['aaj', 'आज', 'today', 'आजच']);
+const DAYW = set(['din', 'दिन', 'दिनों', 'days', 'day', 'diwas', 'दिवस', 'दिवसांत', 'दिवसात', 'दिवसांनी']);
+const WEEKW = set(['hafta', 'हफ़्ता', 'हफ्ता', 'hafte', 'हफ़्ते', 'हफ्ते', 'week', 'weeks', 'saptah', 'सप्ताह', 'आठवडा', 'आठवड्यात', 'आठवड्याने', 'आठवड्यानंतर']);
+const MONTHW = set(['mahina', 'महीना', 'mahine', 'महीने', 'month', 'months', 'महिना', 'महिन्यात', 'महिन्याने']);
+const DATEW = set(['tarikh', 'तारीख', 'तारीख़', 'तारीखको', 'तारखेला', 'तारखेपर्यंत', 'तारीखेला', 'date']);
+const isoDay = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+/** A number said just before token i (digits or a word up to 31), with its index, or null. */
+function numNear(toks, i) {
+  for (let j = i - 1; j >= Math.max(0, i - 2); j--) {
+    const raw = toks[j].raw, k = toks[j].key;
+    if (/^\d+$/.test(raw)) return { v: Number(raw), at: j };
+    if (NUM.has(k) && NUM.get(k) <= 31) return { v: NUM.get(k), at: j };
+  }
+  return null;
+}
+/** Where the date is said: "20 तारीख तक", "शुक्रवार तक", "एक हफ़्ते में", "3 दिन में", "कल", "next month"
+ *  → { date: 'YYYY-MM-DD', used: [token indexes] } counted from `now`, or null. */
+function datePhrase(text, now) {
+  const toks = tokenize(text), keys = toks.map(t => t.key);
+  const day = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  const plus = n => { const d = new Date(day); d.setDate(d.getDate() + n); return isoDay(d); };
+  const di = keys.findIndex(k => DATEW.has(k));
+  if (di >= 0) {
+    let n = numNear(toks, di);
+    if (!n && toks[di + 1] && /^\d+$/.test(toks[di + 1].raw)) n = { v: Number(toks[di + 1].raw), at: di + 1 };
+    if (n && n.v >= 1 && n.v <= 31) {
+      let d = new Date(day.getFullYear(), day.getMonth(), n.v);
+      if (d < day || d.getDate() !== n.v) d = new Date(day.getFullYear(), day.getMonth() + 1, n.v);
+      return { date: isoDay(d), used: [di, n.at], toks };
+    }
+  }
+  for (let i = 0; i < keys.length; i++) {
+    const k = keys[i], per = DAYW.has(k) ? 1 : WEEKW.has(k) ? 7 : MONTHW.has(k) ? 30 : 0;
+    if (!per) continue;
+    const n = numNear(toks, i), v = n ? n.v : 1;
+    if (v >= 1 && v * per <= 90) return { date: plus(v * per), used: n ? [i, n.at] : [i], toks };
+  }
+  const wd = WEEKDAY.findIndex(w => keys.some(k => w.has(k)));
+  if (wd >= 0) { let n = (wd - day.getDay() + 7) % 7; if (n === 0) n = 7; return { date: plus(n), used: [keys.findIndex(k => WEEKDAY[wd].has(k))], toks }; }
+  for (const [words, n] of [[DAY_AFTER, 2], [TOMORROW, 1], [TODAY, 0]]) {
+    const i = keys.findIndex(k => words.has(k));
+    if (i >= 0) return { date: plus(n), used: [i], toks };
+  }
+  return null;
+}
+/** "20 तारीख तक", "शुक्रवार तक", "एक हफ़्ते में", "कल", "3 दिन में" → 'YYYY-MM-DD' (from `now`), or null. */
+export function dateFromReply(text, now = new Date()) { const r = datePhrase(text, now); return r ? r.date : null; }
+/** The money in a promise ("20 तारीख तक 500 रुपये दूँगा" → 500), never the date's number; null if no amount is said. */
+export function promiseAmount(text, now = new Date()) {
+  const r = datePhrase(text, now), toks = r ? r.toks : tokenize(text);
+  const rest = toks.filter((t, i) => !(r && r.used.includes(i))).map(t => t.raw).join(' ');
+  if (!rest.trim()) return null;
+  const hasNum = /\d/.test(rest) || tokenize(rest).some(t => NUM.has(t.key) || MULT.has(t.key));
+  if (!hasNum) return null; // "20 तारीख तक दूँगा": the 20 is the date, already taken out
+  const a = parseAmount(rest);
+  return a && a > 0 ? a : null;
+}
+
 export { translit, key };
 
 setCatalog();

@@ -1,7 +1,7 @@
 // A price said for one item, opening screens by voice, and picking the language from the voice.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { parseCommand, wakeSplit } from '../app/js/parser.js';
+import { parseCommand, wakeSplit, dateFromReply, promiseAmount } from '../app/js/parser.js';
 import { priceLines, buildCatalog } from '../app/js/pricing.js';
 import { detectLang } from '../app/js/langdetect.js';
 import { CUSTOMERS } from '../app/js/data.js';
@@ -127,4 +127,19 @@ test('getting started by voice: language, role, new or existing account, names a
   assert.equal(digitsIn('डबल पाँच छह सात'), '5567');
   assert.equal(phoneIn('नऊ आठ सात सहा पाच चार तीन दोन एक शून्य'), '9876543210');
   assert.equal(phoneIn('चार तीन दो एक'), null);
+});
+
+test('by when the customer will pay: a date and an amount from the words', () => {
+  const now = new Date(2026, 11, 13); // Sunday 13 Dec 2026
+  const cases = [
+    ['20 तारीख तक दूँगा', '2026-12-20', null], ['शुक्रवार तक दे दूँगा', '2026-12-18', null], ['एक हफ़्ते में दूँगा', '2026-12-20', null],
+    ['कल दे दूँगा', '2026-12-14', null], ['परसों', '2026-12-15', null], ['3 दिन में 500 रुपये दूँगा', '2026-12-16', 500],
+    ['20 तारीख तक 500 रुपये दूँगा', '2026-12-20', 500], ['5 तारीख को', '2027-01-05', null], ['10 तारखेपर्यंत देईन', '2027-01-10', null],
+    ['उद्या देतो', '2026-12-14', null], ['पुढच्या आठवड्यात देईन', '2026-12-20', null], ['by friday i will pay 300', '2026-12-18', 300],
+    ['मैं दूँगा', null, null], ['500 दूँगा', null, 500]
+  ];
+  for (const [s, d, a] of cases) {
+    assert.equal(dateFromReply(s, now), d, s);
+    assert.equal(promiseAmount(s, now), a, s + ' (amount)');
+  }
 });
