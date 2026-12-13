@@ -92,7 +92,7 @@
       <div class="kicker" style="margin-top:30px">Team Spectrum · Scaler × Wispr Finale · India Runs on Voice</div>
       <h1 style="font-size:120px">Bolo Khata<br><span class="blue">बोलो खाता</span></h1>
       <p class="lead" style="font-size:38px;color:var(--ink)"><b>Udhaar that comes back, hands-free.</b></p>
-      <p class="lead">India’s corner shops lend to their neighbours every day, from a paper notebook. Bolo Khata keeps that ledger by voice, chases the money, and hears it come back.</p>
+      <p class="lead">India’s corner shops lend to their neighbours every day, from a paper notebook. Bolo Khata keeps that ledger by voice, runs the stock, takes customers’ orders, chases the money, and hears it come back.</p>
       <p class="lead" style="font-size:27px;margin-top:34px;color:var(--ink)"><b>Live:</b> saiesh0007.github.io/voiceindia &nbsp;·&nbsp; <b>Code:</b> github.com/Saiesh0007/voiceindia</p>
     </div>
     <img class="phone" src="img/bill.png" style="width:420px" alt="">
@@ -154,7 +154,8 @@
     <tr><td>Getting money back</td><td>Ask face to face</td><td>Shopkeeper sends a reminder</td><td>Announces the amount only</td><td class="us">A dated statement on WhatsApp (text or PDF), then the soundbox payment is matched to the right customer by itself</td></tr>
     <tr><td>Proof in a dispute</td><td>Handwriting</td><td>An entry in the app</td><td>—</td><td class="us">The customer’s own spoken “हाँ”, kept with the entry</td></tr>
     <tr><td>Knowing the shop</td><td>—</td><td>Reports, if typed in</td><td>Payment totals</td><td class="us">“कौन सा सामान कम है?” “इस हफ़्ते क्या बिका?” answered aloud</td></tr>
-    <tr><td>The customer’s view</td><td>Asks the shop</td><td>Per app, if offered</td><td>—</td><td class="us">One login shows what they owe at every shop</td></tr>
+    <tr><td>Customer orders</td><td>A phone call, written on a slip</td><td>—</td><td>—</td><td class="us">Ordered in the customer’s app; मुनीम जी checks the shelf and their dues, reads it out, “हाँ” bills it</td></tr>
+    <tr><td>The customer’s view</td><td>Asks the shop</td><td>Per app, if offered</td><td>—</td><td class="us">One login: dues at every shop, item bills, “this is wrong”, “I’ll pay by…”</td></tr>
     <tr><td>Cost to run</td><td>₹0</td><td>Varies</td><td>Device rental</td><td class="us">Paise per shop: understanding runs on the phone, no AI API</td></tr>
   </table>
 </section>
@@ -174,7 +175,7 @@
       <div class="tag">Adoption</div>
       <div class="card" style="margin-bottom:18px"><h3>Zero setup</h3><p>No product list to type in. It learns items and prices as the shopkeeper talks, and asks once for anything new.</p></div>
       <div class="card" style="margin-bottom:18px"><h3>Fits what shops already use</h3><p>WhatsApp for reminders, any UPI app for payment, the soundbox they already rent. Nothing new to buy.</p></div>
-      <div class="card"><h3>Distribution that already visits every shop</h3><p>FMCG distributor reps, kirana associations and soundbox providers. The low-stock order goes to the distributor, which gives them a reason to push it.</p></div>
+      <div class="card"><h3>Distribution that already visits every shop</h3><p>FMCG distributor reps, kirana associations and soundbox providers. Realistic year 1: 10,000 shops, under 0.2% of the 50–60 lakh we can serve today.</p></div>
     </div>
   </div>
 </section>
@@ -194,7 +195,7 @@
 
 <!-- 7a. Getting paid -->
 <section class="slide">
-  <div class="kicker">Impact and real-world value · getting the money back</div>
+  <div class="kicker">Problem and market opportunity · getting the money back</div>
   <h2>Reminders a customer takes seriously</h2>
   <div class="paid">
     <div><img class="phone" src="img/weekly.png" style="width:280px" alt=""><div class="n">Every 7 days</div>
@@ -202,13 +203,13 @@
     <div><img class="phone" src="img/statement-btn.png" style="width:280px" alt=""><div class="n">One tap, on WhatsApp</div>
       <div class="t">As a message, or as a PDF through the phone’s share sheet. No WhatsApp Business account.</div></div>
     <div><img class="paper" src="img/statement-pdf.png" alt=""><div class="n">A proper हिसाब पर्ची</div>
-      <div class="t" style="max-width:720px">Every entry since the account was last clear, items as quantity × rate, totals and the balance due, in the customer’s language. Made on the phone, works offline.</div></div>
+      <div class="t" style="max-width:720px">Every entry since the account was last clear, items as quantity × rate, totals and the balance due, in the customer’s language. Made on the phone, works offline. When the last rupee comes back, a numbered <b>no-dues receipt (बेबाकी रसीद)</b> goes to the customer as proof.</div></div>
   </div>
 </section>
 
 <!-- 7c. Hands-free -->
 <section class="slide">
-  <div class="kicker">Technical depth and relevance · hands-free, new for the finale</div>
+  <div class="kicker">Technical depth and relevance · hands-free, the main task end to end</div>
   <h2>“मुनीम जी” — no tap, hands still on the scale</h2>
   <div class="free">
     <div><img class="phone" src="img/munim-on.png" style="width:270px" alt=""><div class="n">Listening, on request</div>
@@ -216,25 +217,31 @@
     <div><img class="phone" src="img/munim-confirm.png" style="width:270px" alt=""><div class="n">One breath</div>
       <div class="t">“मुनीम जी, सुनीता 200 उधार” → read back → customer says “हाँ” → saved.</div></div>
     <div>
-      <div class="rule"><b>Only the wake word wakes it</b><span>Counter talk without “मुनीम जी” is ignored, so a chat is never an entry. Latin spellings too: “Munim ji”.</span></div>
-      <div class="rule"><b>The name alone</b><span>A chime and “जी, बोलिए?”, then it listens for the task.</span></div>
-      <div class="rule"><b>Off and on by voice</b><span>“मुनीम जी बंद करो”, “मुनीम जी चालू करो”.</span></div>
-      <div class="rule"><b>Full names, the way people say them</b><span>“Kavita Sharma” with a Kavita already on the list: it asks “which Kavita?” and offers a new customer. A different surname is a different person; “आशा ताईंच्या” is still Asha tai.</span></div>
+      <div class="rule"><b>Only the wake word wakes it</b><span>Counter talk without “मुनीम जी” is ignored, so a chat is never an entry. It listens in a small bar; the screen never changes until there is a task.</span></div>
+      <div class="rule"><b>Goes where the task is</b><span>Udhaar and jama, “5 मैगी खराब हो गई” (stock), “स्टॉक दिखाओ”, “ऑर्डर दिखाओ”, “बिक्री दिखाओ”, “प्रोफ़ाइल खोलो”, “सुनीता का खाता खोलो”.</span></div>
+      <div class="rule"><b>A price for one</b><span>“5 पैकेट केचप, एक केचप 10 रुपये का” is 5 × ₹10 = ₹50, and ketchup is learned at ₹10 a packet.</span></div>
+      <div class="rule"><b>Its language from your voice</b><span>No language picked? The first sentence decides: Hindi, Marathi or English. Change it any time in Settings.</span></div>
     </div>
   </div>
 </section>
 
-<!-- 7d. Shop profile -->
+<!-- 7d. Orders -->
 <section class="slide">
-  <div class="kicker">Impact and real-world value · the shop gets a face</div>
-  <h2>Logo, shop-front photo, address and map</h2>
-  <div class="paid">
-    <div><img class="phone" src="img/profile.png" style="width:280px" alt=""><div class="n">Set once, by the shopkeeper</div>
-      <div class="t">Photos are shrunk on the phone before upload. “I’m at the shop” takes the location.</div></div>
-    <div><img class="phone" src="img/portal-map.png" style="width:280px" alt=""><div class="n">The customer finds the shop</div>
-      <div class="t">Their app shows the shop front, the address, a map and a directions button.</div></div>
-    <div><img class="paper" src="img/statement-logo.png" alt=""><div class="n">On every हिसाब पर्ची</div>
-      <div class="t" style="max-width:720px">The logo and address head the statement PDF, and the logo becomes the app’s icon in the browser tab. A reminder that looks like it came from the shop gets paid.</div></div>
+  <div class="kicker">Competitive edge and adoption potential · new: customers order, मुनीम जी checks</div>
+  <h2>The customer orders. मुनीम जी checks it. “हाँ” bills it.</h2>
+  <div style="display:grid;grid-template-columns:250px 250px 250px 1fr;gap:38px;margin-top:34px;align-items:start">
+    <div><img class="phone" src="img/portal-orders.png" style="width:250px" alt=""><div class="n" style="font:800 26px/1.1 'Baloo 2';color:var(--pen);margin-top:16px">1 · Customer’s app</div>
+      <div class="t" style="font-size:20px;line-height:1.34;color:var(--muted);margin-top:6px">Types or says “4 पारले जी, 2 मैगी” and sends it to the shop.</div></div>
+    <div><img class="phone" src="img/order-insight.png" style="width:250px" alt=""><div class="n" style="font:800 26px/1.1 'Baloo 2';color:var(--pen);margin-top:16px">2 · मुनीम जी reads it</div>
+      <div class="t" style="font-size:20px;line-height:1.34;color:var(--muted);margin-top:6px">Each item against the shelf, the bill, what they already owe. “मंज़ूर करूँ?”</div></div>
+    <div><img class="phone" src="img/orders-page.png" style="width:250px" alt=""><div class="n" style="font:800 26px/1.1 'Baloo 2';color:var(--pen);margin-top:16px">3 · Both sides close it</div>
+      <div class="t" style="font-size:20px;line-height:1.34;color:var(--muted);margin-top:6px">“मिल गया / नहीं मिला” with feedback, “I paid”, “I’ll pay by the 20th”.</div></div>
+    <div>
+      <div class="rule"><b>Said once, checked against everything</b><span>The order goes through the same voice engine: in stock, short, finished or new item; priced from the shop’s list; the customer’s dues and any promise read out.</span></div>
+      <div class="rule"><b>Nothing moves without the shopkeeper</b><span>“हाँ” writes the udhaar and takes the stock off the shelf; “नहीं” declines it with a reason the customer sees.</span></div>
+      <div class="rule"><b>Disputes become a button</b><span>“गलत है?” on any entry, and a promised date that holds reminders back until then.</span></div>
+      <div class="rule"><b>Why it spreads</b><span>A customer who orders from one shop asks the next shop to join.</span></div>
+    </div>
   </div>
 </section>
 
@@ -244,9 +251,9 @@
   <h2>One app, three logins</h2>
   <div class="roles">
     <div class="role"><img class="phone" src="img/login.png" style="width:228px" alt=""><div class="n">Shopkeeper</div>
-      <div class="t">Phone + PIN, once a day. The phone stays the main copy and works offline; every change backs up to the server.</div></div>
+      <div class="t">Phone + PIN, once a day. The phone stays the main copy and works offline; every change backs up. Sets the shop’s logo, photo, hours and map pin.</div></div>
     <div class="role"><img class="phone" src="img/portal.png" style="width:228px" alt=""><div class="n">Customer</div>
-      <div class="t">Activates with a code from their shop, then sees what they owe at every shop, hears it aloud, pays by UPI.</div></div>
+      <div class="t">Activates with a code from their shop. Sees dues at every shop (with a green “shop online” dot), asks by voice, orders, pays by UPI, downloads statements and receipts.</div></div>
     <div class="role"><img class="wide" src="img/admin.png" style="max-width:860px" alt=""><div class="n">Admin</div>
       <div class="t">Credit outstanding, active shops, logins, collections, share of entries made by voice. Totals only: no customer’s ledger, numbers masked.</div>
       <p class="say" style="font-size:27px;margin-top:20px">Every shop that invites its customers makes the app more useful at the next shop those customers visit.</p></div>
@@ -258,7 +265,7 @@
   <div class="kicker">Technical depth and relevance · how it works</div>
   <h2>Our own language engine. No AI API.</h2>
   <div class="pipe">
-    <div class="box"><b>Hear</b><span>Browser speech recognition (hi-IN, mr-IN, en-IN), top 4 guesses</span></div>
+    <div class="box"><b>Hear</b><span>Browser speech recognition (hi-IN, mr-IN, en-IN), top 4 guesses; language picked from the first sentence</span></div>
     <div class="arrow">→</div>
     <div class="box"><b>Normalise</b><span>Devanagari → Latin → phonetic key: सुनीता, Sunita, Suneeta all become <i>sunita</i></span></div>
     <div class="arrow">→</div>
@@ -271,7 +278,7 @@
   <div class="grid g4" style="margin-top:44px">
     <div class="card"><div class="stat">177</div><p style="margin-top:8px">off-script sentences in CI: plain English, messy Hinglish, fillers, unknown names, small talk</p></div>
     <div class="card"><div class="stat">74</div><p style="margin-top:8px">automated tests (60 on the app, 14 on the API against the real database), plus browser tests with a simulated mic</p></div>
-    <div class="card"><div class="stat">3</div><p style="margin-top:8px">languages in one parser, across two scripts, with Indian number words (ढाई सौ, सवा, दीडशे)</p></div>
+    <div class="card"><div class="stat">₹0</div><p style="margin-top:8px">AI API cost per entry: our parser, about 1,000 lines, understands 3 languages in 2 scripts with Indian number words (ढाई सौ, सवा, दीडशे)</p></div>
     <div class="card"><div class="stat">Offline</div><p style="margin-top:8px">first: works with no signal, backs up later. PostgreSQL (Neon) and the API (Render) sit side by side in Singapore</p></div>
   </div>
 </section>
@@ -292,6 +299,7 @@
     <tr><td>“सुनीता का 240 और रमेश सोनी ने 500 दिए”</td><td>Several entries in one breath, split on “और / and / आणि”, while “आटा और तेल” and “two hundred and forty” stay whole.</td></tr>
     <tr><td>“लिख दो” vs “दो मैगी” vs “दाल डाल दो”</td><td>The same word as a verb, a number or an item, decided by its neighbours.</td></tr>
     <tr><td>“आधा किलो चीनी”, “एक दर्जन अंडे”, “50 का पारले जी”</td><td>Quantities, units and conversions (dozen → pieces, litre → packets), and “₹50 worth of”.</td></tr>
+    <tr><td>“5 पैकेट केचप, एक केचप 10 रुपये का”</td><td>A price for one vs a total: ₹50, not ₹10. Found by a mentor today, fixed and tested the same day.</td></tr>
     <tr><td>“Paytm पर ₹800 प्राप्त हुए”</td><td>Who paid? Scored on a reminder for that amount, a balance just asked, an exact due, a recent visit. A tie is asked by name; nothing is guessed silently.</td></tr>
     <tr><td>Two Rameshes, a misheard name</td><td>Asks which one by name or number. Phonetic and spelling-tolerant matching; four recogniser guesses, the most complete one used.</td></tr>
     <tr><td>Strangers, off-script</td><td>“hello”, “kya haal hai”, “thank you” are never saved as entries or new customers. Every save needs a spoken “हाँ”.</td></tr>
@@ -307,11 +315,27 @@
     <tr><td>A misheard entry breaks trust</td><td class="lvl-h">High</td><td>Nothing saves without a spoken “हाँ”. Big or unusual amounts are confirmed twice. Every entry keeps what was said and can be fixed in one tap.</td></tr>
     <tr><td>A UPI payment matched to the wrong person</td><td class="lvl-h">High</td><td>Auto-saved only with one clear signal, announced aloud with undo. Ties are asked by name; unclear payments wait in a “not matched” list. Android: read the payer’s name from the UPI notification.</td></tr>
     <tr><td>Noise and accents at the counter</td><td class="lvl-m">Medium</td><td>Push-to-talk, live transcript, four guesses, one follow-up question, typing as a fallback. Pilot target: 85%+ right first time, measured by language and noise.</td></tr>
+    <tr><td>AI / speech API cost at scale</td><td class="lvl-m">Medium</td><td>No AI API: understanding runs on the phone, so cost doesn’t grow per entry. Speech is the browser’s free engine; fallback is on-device Indic models.</td></tr>
     <tr><td>No signal, or the server is down</td><td class="lvl-m">Medium</td><td>The phone keeps the ledger and backs up later; if the server can’t be reached at login, the app still runs. Speech needs internet today; next, on-device Indic models (e.g. AI4Bharat).</td></tr>
     <tr><td>Privacy, consent and the DPDP Act</td><td class="lvl-m">Medium</td><td>Voice clips never leave the phone. PINs are stored hashed; customers see only their own records, after a code from their shop; the admin sees totals, not ledgers. Sharing a credit history would need explicit consent.</td></tr>
     <tr><td>Habit change for busy shopkeepers</td><td class="lvl-m">Medium</td><td>No setup, works in their language, learns items as used. Onboarded in person by people shops already trust.</td></tr>
     <tr><td>Lending rules (RBI digital lending)</td><td class="lvl-m">Medium</td><td>We would only refer, with consent, to regulated lenders. We don’t lend.</td></tr>
   </table>
+</section>
+
+<!-- 10b. Unknowns -->
+<section class="slide">
+  <div class="kicker">Risks and challenges · what we don’t know yet</div>
+  <h2>What we don’t know yet, and how the pilot finds out</h2>
+  <table>
+    <tr><th style="width:640px">We don’t know yet</th><th>How we’ll find out</th></tr>
+    <tr><td>How accurate it is at a real, noisy counter</td><td>20–30 pilot shops; log every read-back the shopkeeper corrects, by language and noise. Target 85%+ right first time.</td></tr>
+    <tr><td>Whether shopkeepers keep talking after week one</td><td>30-day retention (target 60%+) and the share of entries made by voice, from the admin dashboard.</td></tr>
+    <tr><td>Whether customers activate their own app and order through it</td><td>Invite-code activations per shop, and orders per active customer.</td></tr>
+    <tr><td>Whether udhaar really comes back faster</td><td>Days from udhaar to repayment, before and after, in the same shops.</td></tr>
+    <tr><td>Who pays: lenders, distributors or shops</td><td>Talk to 3 regulated lenders and 2 distributors with pilot data in hand.</td></tr>
+  </table>
+  <p class="lead" style="margin-top:30px;font-size:27px;color:var(--ink)"><b>Evidence so far:</b> live on the web with a real database, two shops set up on it; mentor feedback today (the price-for-one bug) fixed and tested within the hour. Field evidence from shopkeepers is the gap we close first.</p>
 </section>
 
 <!-- 11. Business and launch -->
@@ -336,7 +360,7 @@
 
 <!-- 12. Moonshot -->
 <section class="slide night">
-  <div class="kicker">Where this goes · the moonshot</div>
+  <div class="kicker">Problem and market opportunity · where this goes</div>
   <h2>A credit history for families banks can’t see</h2>
   <p class="lead">The neighbourhood kirana already knows who pays back. It just has no way to prove it. Every udhaar agreed by voice and repaid by UPI is a line of credit history for someone who has none.</p>
   <div class="grid g3" style="margin-top:44px">
