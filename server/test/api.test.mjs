@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { createApp } from '../src/index.js';
 import { migrate, q, close } from '../src/db.js';
 import { ensureAdmin, sessionExpiry, nextMidnightIST } from '../src/auth.js';
-import { seedState } from '../../app/js/data.js';
+import { seedState } from '../../tests/fixtures.mjs';
 
 let server, base;
 const created = [];

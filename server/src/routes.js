@@ -10,7 +10,7 @@ import { shopOf, catalogOf, stockOf, takeStock, returnStock, exportState, import
 import { priceLines } from '../../app/js/pricing.js';
 import { trends, lowStock, stockDelta } from '../../app/js/insights.js';
 import { matchPayment } from '../../app/js/match.js';
-import { seedState } from '../../app/js/data.js';
+import { seedState } from './demo.js';
 
 export const api = createRouter();
 const sha256 = s => createHash('sha256').update(s).digest('hex');

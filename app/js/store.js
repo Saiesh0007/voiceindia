@@ -1,7 +1,6 @@
 // The ledger lives on the phone (localStorage), so it works offline and
 // nothing leaves the device unless the shopkeeper sends a reminder.
 
-import { seedState } from './data.js';
 import { displayLatin, isDevanagari, key } from './translit.js';
 import { buildCatalog } from './pricing.js';
 
@@ -22,10 +21,16 @@ export function persist() {
 }
 
 /** Replace the whole ledger with a copy from the server (keeps this phone's preferences unless given). */
+/** A new, empty ledger: no customers, no entries, no demo shop. */
+export function emptyState() {
+  return { version: 1, lang: null, voiceReplies: true, shop: { name: '', latin: '', upi: '' }, customers: [], entries: [],
+    reminded: {}, remindAmt: {}, unmatched: [], items: [], prices: {}, stock: {}, sales: [], seq: 0 };
+}
+
 export function replaceState(next, shopId) {
   // Keep this phone's settings, but only the ones it actually has: a missing one falls back to the default.
-  const keep = Object.fromEntries(Object.entries({ lang: get().lang, voiceReplies: get().voiceReplies, consent: get().consent }).filter(([, v]) => v !== undefined && v !== null));
-  state = { ...seedState(), customers: [], entries: [], sales: [], stock: {}, items: [], prices: {}, reminded: {}, remindAmt: {}, unmatched: [], seq: 0,
+  const keep = Object.fromEntries(Object.entries({ lang: get().lang, voiceReplies: get().voiceReplies, consent: get().consent, theme: get().theme }).filter(([, v]) => v !== undefined && v !== null));
+  state = { ...emptyState(), customers: [], entries: [], sales: [], stock: {}, items: [], prices: {}, reminded: {}, remindAmt: {}, unmatched: [], seq: 0,
     ...next, ...keep, shopId }; // this phone's own settings (its language above all) win over the server copy
   for (const [k, v] of Object.entries({ remindAmt: {}, unmatched: [], items: [], prices: {}, reminded: {}, stock: {}, sales: [] })) if (!state[k]) state[k] = v;
   quiet = true; persist(); quiet = false;
@@ -38,22 +43,13 @@ export function blankState(shop, shopId) {
 
 export function load() {
   const saved = safeGet();
-  state = saved && saved.version === 1 ? saved : seedState();
+  state = saved && saved.version === 1 ? saved : emptyState();
   // Ledgers saved by an older version lack the newer fields.
   for (const [k, v] of Object.entries({ remindAmt: {}, unmatched: [], items: [], prices: {}, reminded: {}, stock: {}, sales: [] })) if (!state[k]) state[k] = v;
   if (!saved) persist();
   return state;
 }
 export function get() { return state || load(); }
-
-export function resetDemo() {
-  const old = get();
-  const keep = Object.fromEntries(Object.entries({ lang: old.lang, voiceReplies: old.voiceReplies, consent: old.consent, shopId: old.shopId }).filter(([, v]) => v !== undefined && v !== null));
-  const phones = Object.fromEntries((old.customers || []).filter(c => c.phone).map(c => [c.id, c.phone]));
-  state = { ...seedState(), ...keep };
-  state.customers = state.customers.map(c => (phones[c.id] ? { ...c, phone: phones[c.id] } : c));
-  persist();
-}
 
 export const customer = id => get().customers.find(c => c.id === id) || null;
 export const entriesOf = id => get().entries.filter(e => e.cid === id).sort((a, b) => b.at - a.at);
@@ -144,7 +140,7 @@ export function removeEntry(id) {
   return gone;
 }
 
-/** Most recent entry made in this app (not demo seed data from earlier days). */
+/** Most recent entry made in this app. */
 export function lastEntry() {
   const list = get().entries.slice().sort((a, b) => b.at - a.at);
   return list[0] || null;
@@ -205,6 +201,10 @@ export function adjustStock(delta, sign) {
   }
   persist();
 }
+/** Set an item's stock to an exact quantity (starts tracking it). */
+export function setStock(id, qty) { const s = get(); s.stock[id] = r3(Math.max(0, Number(qty) || 0)); persist(); }
+/** Stop tracking an item: it keeps its price, but has no stock count. */
+export function untrackStock(id) { const s = get(); delete s.stock[id]; persist(); }
 /** The part of a stock change that applies to tracked items. */
 export function tracked(delta) {
   const s = get();

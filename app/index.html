@@ -7,8 +7,8 @@
   <meta name="description" content="A voice-first credit ledger for India's small shops. Say the entry in Hindi, Marathi or Hinglish; it reads it back and saves it.">
   <meta name="theme-color" content="#F7F5F0">
   <link rel="manifest" href="manifest.webmanifest">
-  <link rel="icon" href="icon.svg" type="image/svg+xml">
-  <link rel="apple-touch-icon" href="icon.svg">
+  <link rel="icon" href="icon-192.png" type="image/png" sizes="192x192">
+  <link rel="apple-touch-icon" href="apple-touch-icon.png">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <!-- Fonts load without blocking: on a slow connection the app still opens at once, in the system font. -->
@@ -25,7 +25,11 @@
   <noscript>Bolo Khata needs JavaScript.</noscript>
   <script>
     // On GitHub Pages the API lives on Render; served by the server itself, it's on the same address.
-    window.BOLO_API = /\.github\.io$/.test(location.hostname) ? 'https://bolo-khata-api.onrender.com/api' : '/api';
+    // In the Android app the page is served from https://localhost, so '/api' would hit the app's own files.
+    // Use the deployed API there too (the native HTTP bridge sends it, so the server's CORS list does not apply).
+    var isNative = !!(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform()) ||
+      (location.protocol === 'https:' && location.hostname === 'localhost');
+    window.BOLO_API = (/\.github\.io$/.test(location.hostname) || isNative) ? 'https://bolo-khata-api.onrender.com/api' : '/api';
   </script>
   <script type="module" src="js/app.js"></script>
   <script>

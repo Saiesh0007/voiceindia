@@ -188,9 +188,10 @@ app/                 the whole app (static files, no build step)
   js/recorder.js     the customer's recorded "हाँ"
   js/statement-pdf.js  images.js   the statement PDF; shrinking photos on the phone
   js/admin.js        the admin dashboard
-  js/data.js         demo shop and item names
+  js/data.js         built-in item names, units and prices (no demo data: a new shop starts empty)
 server/              Node 22 API (node:http, pg): routes, auth, ledger, migrations, tests
-tests/               parser tests (node:test, no dependencies)
+  src/demo.js        the demo shop, seeded for the demo accounts (SEED_DEMO) and used by the tests
+tests/               app tests (node:test, no dependencies)
 docs/                API.md, architecture.svg, the finale deck, Round 1 write-ups
 render.yaml, Dockerfile, docker-compose.yml, nginx.conf
 ```

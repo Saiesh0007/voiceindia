@@ -9,15 +9,42 @@ const count = n => (n >= 10000 ? compact.format(n) : new Intl.NumberFormat('en-I
 const money = n => '₹' + (Math.abs(n) >= 100000 ? compact.format(n) : new Intl.NumberFormat('en-IN', { maximumFractionDigits: 0 }).format(n || 0));
 const when = d => (d ? new Date(d).toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' }) : '—');
 
-const state = { token: sessionStorage.getItem(KEY), error: '', data: null, open: null, detail: null, notice: '' };
+const state = { token: sessionStorage.getItem(KEY), error: '', data: null, open: null, detail: null, notice: '', pw: null };
 
 async function call(method, path, body) {
   const r = await fetch(BASE + path, { method, headers: { 'content-type': 'application/json', ...(state.token ? { authorization: `Bearer ${state.token}` } : {}) }, body: body ? JSON.stringify(body) : undefined })
     .catch(() => { throw new Error('Can’t reach the server.'); });
   const data = await r.json().catch(() => ({}));
-  if (r.status === 401 && state.token) { state.token = null; sessionStorage.removeItem(KEY); }
-  if (!r.ok) throw new Error({ wrong_credentials: 'Wrong username or password.', locked: 'Too many attempts. Try again in 15 minutes.', too_many_attempts: 'Too many attempts. Try again later.', forbidden: 'This account is not the admin.' }[data.error] || data.message || data.error || `Error ${r.status}`);
+  // A wrong current password while changing it is a 401 too, but the session is still good.
+  if (r.status === 401 && state.token && data.error !== 'wrong_credentials') { state.token = null; sessionStorage.removeItem(KEY); }
+  if (!r.ok) {
+    const err = new Error({ wrong_credentials: 'Wrong username or password.', locked: 'Too many attempts. Try again in 15 minutes.', too_many_attempts: 'Too many attempts. Try again later.', forbidden: 'This account is not the admin.' }[data.error] || data.message || data.error || `Error ${r.status}`);
+    err.code = data.error;
+    throw err;
+  }
   return data;
+}
+
+// The hosted server sleeps when idle: one ping when the login form shows starts it waking.
+let warmed = false;
+function warmUp() {
+  if (warmed || navigator.onLine === false) return;
+  warmed = true;
+  fetch(BASE + '/health').catch(() => { warmed = false; });
+}
+
+function viewPassword() {
+  const p = state.pw;
+  return `<form class="pw-form" id="pw">
+    <h2>Change password</h2>
+    ${p.error ? `<p class="err" role="alert">${esc(p.error)}</p>` : ''}
+    <label>Current password<input name="old" type="password" autocomplete="current-password" required></label>
+    <label>New password, at least 10 characters<input name="new" type="password" autocomplete="new-password" minlength="10" required></label>
+    <label>New password again<input name="new2" type="password" autocomplete="new-password" minlength="10" required></label>
+    <div class="row-actions"><button class="btn primary" type="submit" ${p.busy ? 'disabled' : ''}>${p.busy ? 'Saving…' : 'Save'}</button>
+      <button class="btn" type="button" data-act="pw-cancel">Cancel</button></div>
+    <p class="muted" style="font-size:14px;margin:10px 0 0">Other browsers logged in as the admin are logged out; this one stays logged in.</p>
+  </form>`;
 }
 
 function viewLogin() {
@@ -33,7 +60,7 @@ function viewLogin() {
 const tile = (label, value, delta) => `<div class="tile"><div class="label">${esc(label)}</div><div class="value">${value}</div>${delta ? `<div class="delta ${delta.up ? 'up' : ''}">${esc(delta.text)}</div>` : ''}</div>`;
 
 function viewDashboard() {
-  const { stats, shops, logins, users } = state.data;
+  const { stats, shops, logins, users, me } = state.data;
   const u = stats.users, l = stats.ledger, g = stats.logins;
   const byDay = {};
   for (const r of logins.logins) {
@@ -42,7 +69,7 @@ function viewDashboard() {
   }
   const days = Object.keys(byDay).sort().reverse();
   const shopRows = shops.shops.map(s => `<tr>
-      <td><b>${esc(s.name)}</b> ${s.demo ? '<span class="tag demo">Demo</span>' : ''}</td><td>${esc(s.owner)}</td><td>${esc(s.phone)}</td>
+      <td><b>${esc(s.name)}</b></td><td>${esc(s.owner)}</td><td>${esc(s.phone)}</td>
       <td class="num">${count(s.customers)}</td><td class="num">${count(s.entries7d)}</td><td class="num">${money(s.outstanding)}</td>
       <td>${when(s.lastLoginAt)}</td><td>${when(s.syncedAt)}</td>
       <td>${s.disabled ? '<span class="tag off">Disabled</span>' : '<span class="tag on">Active</span>'}</td>
@@ -55,8 +82,10 @@ function viewDashboard() {
       <td>${x.disabled ? '<span class="tag off">Disabled</span>' : x.locked ? '<span class="tag off">Locked</span>' : '<span class="tag on">Active</span>'}</td>
       <td><div class="row-actions"><button class="btn small ${x.disabled ? '' : 'danger'}" data-act="toggle" data-id="${x.id}" data-disabled="${!x.disabled}">${x.disabled ? 'Enable' : 'Disable'}</button>
         <button class="btn small" data-act="reset" data-id="${x.id}" data-name="${esc(x.name)}">Reset PIN</button></div></td></tr>`).join('');
-  return `<header><div><h1>Bolo Khata admin</h1><p>Updated ${when(new Date())}</p></div>
-      <div class="actions"><button class="btn" data-act="refresh">Refresh</button><button class="btn" data-act="logout">Log out</button></div></header>
+  const who = me && me.user ? me.user.username || me.user.name : '';
+  return `<header><div><h1>Bolo Khata admin</h1><p>${who ? `Logged in as ${esc(who)} · ` : ''}Updated ${when(new Date())}</p></div>
+      <div class="actions"><button class="btn" data-act="refresh">Refresh</button><button class="btn" data-act="pw">Change password</button><button class="btn" data-act="logout">Log out</button></div></header>
+    ${state.pw ? viewPassword() : ''}
     <div class="hero"><span class="label">Credit outstanding across all shops</span><span class="value">${money(l.outstanding)}</span>
       <span class="sub">${count(stats.ledger.customer_records)} customer records in ${count(u.shopkeepers)} shops</span></div>
     ${state.notice ? `<p class="notice" role="status">${state.notice}</p>` : ''}
@@ -90,18 +119,38 @@ function detailRow() {
     <div class="table-wrap" style="margin-top:8px">${rows ? `<table><thead><tr><th>Day</th><th class="num">Entries</th><th class="num">Credit given</th><th class="num">Collected</th></tr></thead><tbody>${rows}</tbody></table>` : '<p class="empty">No entries in the last 14 days.</p>'}</div></td></tr>`;
 }
 
-function render() { $('#root').innerHTML = state.token && state.data ? viewDashboard() : viewLogin(); }
+function render() {
+  const dash = state.token && state.data;
+  $('#root').innerHTML = dash ? viewDashboard() : viewLogin();
+  if (!dash) warmUp();
+}
 
 async function load() {
   try {
-    const [stats, shops, logins, users] = await Promise.all([call('GET', '/admin/stats'), call('GET', '/admin/shops'), call('GET', '/admin/logins?days=14'), call('GET', '/admin/users')]);
-    state.data = { stats, shops, logins, users };
+    const [stats, shops, logins, users, me] = await Promise.all([call('GET', '/admin/stats'), call('GET', '/admin/shops'), call('GET', '/admin/logins?days=14'), call('GET', '/admin/users'),
+      call('GET', '/auth/me').catch(() => null)]); // who is logged in: nice to show, not needed
+    state.data = { stats, shops, logins, users, me };
     state.error = '';
   } catch (e) { state.error = e.message; state.data = null; }
   render();
 }
 
 document.addEventListener('submit', async ev => {
+  if (ev.target.id === 'pw') {
+    ev.preventDefault();
+    const f = Object.fromEntries(new FormData(ev.target));
+    if (String(f.new || '').length < 10) { state.pw = { error: 'The new password needs at least 10 characters.' }; return render(); }
+    if (f.new !== f.new2) { state.pw = { error: 'The two new passwords don’t match.' }; return render(); }
+    state.pw = { busy: true }; render();
+    try {
+      await call('POST', '/auth/change-pin', { oldPin: f.old, newPin: f.new });
+      state.pw = null; state.notice = 'Password changed. Use the new one next time you log in.';
+    } catch (e) {
+      if (!state.token) { state.pw = null; state.data = null; state.error = 'Your login ended. Log in again.'; return render(); }
+      state.pw = { error: e.code === 'wrong_credentials' ? 'The current password is wrong.' : e.code === 'invalid_pin' ? 'The new password needs at least 10 characters.' : e.message };
+    }
+    return render();
+  }
   if (ev.target.id !== 'login') return;
   ev.preventDefault();
   const f = Object.fromEntries(new FormData(ev.target));
@@ -117,7 +166,9 @@ document.addEventListener('click', async ev => {
   const act = el.dataset.act;
   try {
     if (act === 'refresh') { state.notice = ''; await load(); }
-    if (act === 'logout') { await call('POST', '/auth/logout').catch(() => {}); state.token = null; state.data = null; sessionStorage.removeItem(KEY); render(); }
+    if (act === 'pw') { state.pw = state.pw ? null : { error: '' }; render(); }
+    if (act === 'pw-cancel') { state.pw = null; render(); }
+    if (act === 'logout') { await call('POST', '/auth/logout').catch(() => {}); state.token = null; state.data = null; state.pw = null; sessionStorage.removeItem(KEY); render(); }
     if (act === 'detail') {
       if (state.open === el.dataset.id) { state.open = null; return render(); }
       state.open = el.dataset.id; state.detail = null; render();

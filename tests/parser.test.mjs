@@ -6,7 +6,7 @@ import { buildCatalog, priceLines, unitPrice } from '../app/js/pricing.js';
 import { matchPayment } from '../app/js/match.js';
 import { stockDelta, lowStock, trends, baseQty } from '../app/js/insights.js';
 import { translit, displayLatin, key } from '../app/js/translit.js';
-import { CUSTOMERS, seedState } from '../app/js/data.js';
+import { CUSTOMERS, seedState } from './fixtures.mjs';
 
 const C = CUSTOMERS;
 const id = name => C.find(c => c.latin === name).id;

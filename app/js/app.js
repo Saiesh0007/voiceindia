@@ -21,7 +21,22 @@ let L = t('hi');
 const nm = c => (c ? (lang() === 'en' ? c.latin || c.name : c.name) : '');
 const firstWord = c => nm(c).split(/\s+/)[0];
 
-const ui = { view: 'home', cid: null, flash: null, remind: { picked: null, queue: null, idx: 0 }, login: { tab: 'shop', mode: 'login', error: '', busy: false }, portal: null };
+const ui = { view: 'home', cid: null, flash: null, remind: { picked: null, queue: null, idx: 0 }, login: { tab: 'shop', mode: 'login', error: '', busy: false }, portal: null, hist: [] };
+// Navigation: a forward move pushes the screen we leave; Back pops it; a root move (home) clears the history.
+function go(view, cid = null, flash = null) {
+  if (ui.view !== view || ui.cid !== cid) { ui.hist.push({ view: ui.view, cid: ui.cid }); if (ui.hist.length > 30) ui.hist.shift(); }
+  ui.view = view; ui.cid = cid; if (flash) ui.flash = flash;
+  render(); window.scrollTo({ top: 0 });
+}
+function root(view = 'home', flash = null) {
+  ui.hist = []; ui.view = view; ui.cid = null; if (flash) ui.flash = flash;
+  render(); window.scrollTo({ top: 0 });
+}
+function popView() {
+  const prev = ui.hist.pop() || { view: 'home', cid: null };
+  ui.view = prev.view; ui.cid = prev.cid; ui.flash = null;
+  render(); window.scrollTo({ top: 0 });
+}
 const flow = { pending: null, failures: 0, token: 0, sheet: null };
 const BIG = 5000;
 const counter = { on: false, lastAuto: null, lastHeard: null, wake: null };
@@ -46,6 +61,7 @@ const entryItems = e => (e.lines && e.lines.length ? e.lines.map(lineText) : e.i
 // ---------------------------------------------------------------- icons
 const P = {
   mic: '<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3M8 21h8"/>',
+  user: '<circle cx="12" cy="8" r="4"/><path d="M4 21c0-4.4 3.6-7 8-7s8 2.6 8 7"/>',
   keypad: '<circle cx="6" cy="6" r="1.4"/><circle cx="12" cy="6" r="1.4"/><circle cx="18" cy="6" r="1.4"/><circle cx="6" cy="12" r="1.4"/><circle cx="12" cy="12" r="1.4"/><circle cx="18" cy="12" r="1.4"/><circle cx="6" cy="18" r="1.4"/><circle cx="12" cy="18" r="1.4"/><circle cx="18" cy="18" r="1.4"/>',
   keyboard: '<rect x="2.5" y="6" width="19" height="12" rx="2.5"/><path d="M6.5 10h1M10.5 10h1M14.5 10h1M7 14h10"/>',
   bell: '<path d="M6 16v-5a6 6 0 0 1 12 0v5l1.5 2h-15z"/><path d="M10 20a2 2 0 0 0 4 0"/>',
@@ -63,7 +79,11 @@ const P = {
   speaker: '<path d="M4 9h4l5-4v14l-5-4H4z"/><path d="M16.5 9.5a3.5 3.5 0 0 1 0 5M19 7a7 7 0 0 1 0 10"/>',
   play: '<path d="M7 5v14l12-7z"/>',
   box: '<path d="M3 7l9-4 9 4-9 4-9-4z"/><path d="M3 7v10l9 4 9-4V7M12 11v10"/>',
-  chart: '<path d="M4 19h16"/><path d="M5 15l4-4 3 3 6-6"/>'
+  chart: '<path d="M4 19h16"/><path d="M5 15l4-4 3 3 6-6"/>',
+  logout: '<path d="M14 4h4a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-4"/><path d="M9 16l-4-4 4-4M5 12h11"/>',
+  plus: '<path d="M12 5v14M5 12h14"/>',
+  minus: '<path d="M5 12h14"/>',
+  search: '<circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/>'
 };
 const icon = (n, size = 24, sw = 2) =>
   `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="${sw}" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${P[n]}</svg>`;
@@ -107,22 +127,23 @@ function render() {
   // Shopkeepers log in once a day. Offline when the day's login runs out, the khata keeps working.
   const expiredOffline = sess && API.expired(sess) && sess.user.role === 'shopkeeper' && !navigator.onLine;
   if (!sess || (API.expired(sess) && !expiredOffline) || !['shopkeeper', 'customer'].includes(sess.user.role)) {
-    app.className = 'app no-dock'; app.innerHTML = viewLogin(); return;
+    app.className = 'app no-dock'; app.innerHTML = viewLogin(); API.warmUp(); return;
   }
   if (sess.user.role === 'customer') { app.className = 'app no-dock'; app.innerHTML = viewPortal(); return; }
   if (!sess.shop || S.get().shopId !== sess.shop.id) {
     app.className = 'app no-dock';
     app.innerHTML = `<div class="portal"><p class="sub" style="padding:40px 16px">${esc(L.loading)}</p></div>`;
-    if (!ui.loading) loadShop(sess).then(render, () => { API.setSession(null); ui.login.error = L.err.offline; ui.login.offline = true; render(); });
+    if (!ui.loading) loadShop(sess).then(render, () => { API.setSession(null); ui.login.error = L.err.offline; render(); });
     return;
   }
   if (ui.view === 'customer' && !S.customer(ui.cid)) ui.view = 'home';
-  const html = ui.view === 'customer' ? viewCustomer() : ui.view === 'reminders' ? viewReminders() : ui.view === 'profile' ? viewProfile() : viewHome();
-  const noDock = ui.view === 'reminders' || ui.view === 'profile';
+  const html = ui.view === 'customer' ? viewCustomer() : ui.view === 'reminders' ? viewReminders() : ui.view === 'profile' ? viewProfile() : ui.view === 'settings' ? viewSettings() : ui.view === 'inventory' ? viewInventory() : viewHome();
+  const noDock = ui.view === 'reminders' || ui.view === 'profile' || ui.view === 'settings' || ui.view === 'inventory';
   const dock = noDock ? '' : viewDock();
   app.className = 'app' + (noDock ? ' no-dock' : '');
   app.innerHTML = (expiredOffline ? `<div class="offline-banner" role="status">${esc(L.offlineGrace)}</div>` : '') +
-    (sess.user.local ? `<div class="offline-banner" role="status">${esc(L.offlineDemoNote)}</div>` : '') + html + dock;
+    html + dock;
+  if (ui.view === 'inventory') paintInventory();
   if (ui.flash) {
     [].concat(ui.flash).forEach((f, i) => {
       const el = app.querySelector(`[data-flash="${f}"]`);
@@ -158,7 +179,6 @@ function viewHome() {
   const settled = s.customers.filter(c => !dueIds.has(c.id));
   const anyToRemind = due.some(x => S.remindedDays(x.c.id) !== 0);
   const weekly = weeklyDue();
-  const lowN = lowStock(s.stock, cat()).length;
   const row = ({ c, bal, days }) => {
     const late = days !== null && days >= 21;
     const meta = [c.note && (lang() === 'en' ? c.noteLatin || c.note : c.note), bal > 0 ? L.since(days || 0) : L.noDue].filter(Boolean).join(' · ');
@@ -167,7 +187,7 @@ function viewHome() {
       <span class="amt num ${bal === 0 ? 'zero' : bal < 0 ? 'adv' : ''}">${bal === 0 ? '—' : money(bal)}</span></button></li>`;
   };
   return `<header class="top">
-      <div class="brand">${shopLogo()}<div><h1>${esc(lang() === 'en' ? s.shop.latin || s.shop.name : s.shop.name)}</h1><p>${esc(L.appName)} · <span id="sync-chip" class="sync-chip ${sync.status}">${esc((API.session() || { user: {} }).user.local ? L.syncLocal : L.sync[sync.status])}</span></p></div></div>
+      <div class="brand">${shopLogo()}<div><h1>${esc(lang() === 'en' ? s.shop.latin || s.shop.name : s.shop.name)}</h1><p><span class="app-name">${esc(L.appName)} · </span><span id="sync-chip" class="sync-chip ${sync.status}">${esc((API.session() || { user: {} }).user.local ? L.syncLocal : L.sync[sync.status])}</span></p></div></div>
       <div class="top-actions">
         <button class="icon-btn ${counter.on ? 'on' : ''}" data-act="counter" aria-pressed="${counter.on}" aria-label="${esc(L.counter)}">${icon('speaker', 22)}</button>
         <button class="icon-btn" data-act="reminders" aria-label="${esc(L.remindersTitle)}">${icon('bell')}${anyToRemind ? '<span class="dot"></span>' : ''}</button>
@@ -186,7 +206,6 @@ function viewHome() {
       <div class="tile jama" data-tile="paid"><span class="label">${icon('down', 18, 2.4)}${esc(L.todayPaid)}</span><strong class="num">${money(tt.paid)}</strong></div>
     </section>
     <div class="quick">
-      <button class="quick-btn" data-act="stock">${icon('box', 20)}<span>${esc(L.stockTitle)}</span>${lowN ? `<span class="badge low">${esc(L.lowCount(lowN))}</span>` : ''}</button>
       <button class="quick-btn" data-act="trends">${icon('chart', 20)}<span>${esc(L.trendsBtn)}</span></button>
     </div>
     <section class="section">
@@ -196,12 +215,15 @@ function viewHome() {
     </section>`;
 }
 
+// Bottom bar: Type, By hand | mic | Inventory, Profile. Settings stays in the top app bar (gear).
 function viewDock() {
-  return `<div class="dock">
+  return `<nav class="dock" aria-label="${esc(L.appName)}">
     <button class="side" data-act="type"><span>${icon('keyboard', 26)}</span><span>${esc(L.type)}</span></button>
-    <div class="mic-wrap"><button class="mic" id="mic" aria-label="${esc(L.holdToTalk)}">${icon('mic', 40, 2.2)}</button><span>${esc(L.holdToTalk)}</span></div>
     <button class="side" data-act="manual"><span>${icon('keypad', 26)}</span><span>${esc(L.keypad)}</span></button>
-  </div>`;
+    <div class="mic-wrap"><button class="mic" id="mic" aria-label="${esc(L.holdToTalk)}">${icon('mic', 40, 2.2)}</button><span>${esc(L.holdToTalk)}</span></div>
+    <button class="side" data-act="stock"><span>${icon('box', 26)}</span><span>${esc(L.dockInventory)}</span></button>
+    <button class="side" data-act="profile"><span>${icon('user', 26)}</span><span>${esc(L.dockProfile)}</span></button>
+  </nav>`;
 }
 
 // Hands-free: a bar while "मुनीम जी" listens (on every screen); on home, a button to turn it on.
@@ -415,14 +437,17 @@ function openWhatsApp(c) {
 function showListen() {
   const el = $('#listen');
   el.innerHTML = `<div class="listen-inner">
-    <p class="status"><span class="rec"></span><span id="l-status">${esc(L.listening)}</span></p>
-    <p class="transcript placeholder" id="l-text">${esc(L.examples[0])}…</p>
+    <header class="listen-top">
+      <p class="status"><span class="rec"></span><span id="l-status">${esc(L.listening)}</span><span class="lang-tag">${esc(LANGS[lang()].label)}</span></p>
+      <button class="listen-x" data-act="cancel-listen" aria-label="${esc(L.cancel)}">${icon('close', 22)}</button>
+    </header>
+    <p class="try">${esc(L.example)}</p>
+    <p class="transcript placeholder" id="l-text">“${esc(L.examples[0])}”</p>
     <div class="chips" id="l-chips"></div>
     <div class="stage"><div class="pulse"><i></i><i></i><i></i>
-      <button class="mic" data-act="stop-listen" aria-label="${esc(L.tapToStop)}">${icon('mic', 48, 2.2)}</button></div></div>
-    ${bars(7)}
+      <button class="mic" data-act="stop-listen" aria-label="${esc(L.tapToStop)}">${icon('mic', 48, 2.2)}</button></div>
+      ${bars(7)}</div>
     <p class="hint">${esc(L.tapToStop)}</p>
-    <div class="row-actions"><button data-act="cancel-listen">${esc(L.cancel)}</button></div>
   </div>`;
   el.classList.remove('hearing');
   el.hidden = false;
@@ -845,16 +870,6 @@ function sayPrice(id) {
   const msg = it.price === null || it.price === undefined ? L.noPrice(name) : L.priceSay(name, it.price, unitName(it.unit));
   toast(msg); say(msg);
 }
-function openPriceList() {
-  const items = Object.values(cat()).filter(it => it.unit).sort((a, b) => (b.custom - a.custom));
-  const rows = items.map(it => `<li class="price-row"><span class="info"><span class="name">${esc(it.name[lang()] || it.name.hi)}${it.custom ? ` <span class="badge">${esc(L.newItem)}</span>` : ''}</span>
-      <span class="meta">${esc(L.perUnit(unitName(it.unit)))}</span></span>
-      <input class="input price-in num" data-pid="${esc(it.id)}" inputmode="decimal" value="${it.price === null || it.price === undefined ? '' : esc(it.price)}" placeholder="₹" aria-label="${esc(it.name[lang()] || it.name.hi)}"></li>`).join('');
-  openSheet(`<h2>${esc(L.priceList)}</h2><p class="sub">${esc(L.priceListHint)}</p>
-    <ul class="price-list">${rows}</ul>
-    <div class="actions one"><button class="btn primary full" data-act="pl-save">${esc(L.save)}</button></div>`, 'prices');
-}
-
 // ---- stock and cash sales
 /** " पारले-जी सिर्फ़ 8 पैकेट बचे हैं, ऑर्डर कर लीजिए।" for items this sale took below their low mark. */
 function lowWarnText(delta) {
@@ -902,23 +917,187 @@ function stockQuery(p) {
   const msg = st === undefined ? L.notTracked(itemName(id)) : L.stockSay(itemName(id), fmtQty(st), unitName(it.unit));
   toast(msg, st === undefined ? 'warn' : 'ok'); say(msg);
 }
-function openStock(spoken) {
+// ---------------------------------------------------------------- inventory
+// A full screen: every item the shop sells, its stock, status, price and unit. Tap a row for its sheet.
+const INV_UNITS = ['kg', 'g', 'l', 'ml', 'packet', 'piece', 'dozen', 'bottle', 'bag'];
+const invStep = unit => (unit === 'g' || unit === 'ml' ? 100 : 1);
+// 'out' at zero, 'low' at or under the shop's low mark, 'ok' above it, 'none' when the item is not tracked.
+function invStatus(id, qty, c) {
+  if (qty === undefined) return 'none';
+  if (qty <= 0) return 'out';
+  return qty <= lowAt(c[id]) ? 'low' : 'ok';
+}
+const invLabel = s => ({ ok: L.invOk, low: L.invLowS, out: L.invOutS, none: L.invNone })[s];
+function invRows() {
+  const c = cat(), st = S.get().stock, t = ui.inv.tab;
+  const needle = (ui.inv.q || '').trim().toLowerCase();
+  const rank = { out: 0, low: 1, ok: 2, none: 3 };
+  return Object.values(c)
+    .filter(it => it.unit)
+    .map(it => ({ id: it.id, it, qty: st[it.id], status: invStatus(it.id, st[it.id], c) }))
+    .filter(r => t === 'all' || (t === 'low' && r.status === 'low') || (t === 'out' && r.status === 'out') || (t === 'untracked' && r.status === 'none'))
+    .filter(r => !needle || itemName(r.id).toLowerCase().includes(needle) || String(r.it.latin || '').toLowerCase().includes(needle))
+    .sort((a, b) => rank[a.status] - rank[b.status] || itemName(a.id).localeCompare(itemName(b.id)));
+}
+function invRowHTML({ id, it, qty, status }) {
+  // English names are stored lowercase ("bread"): capitalise Latin only (::first-letter would split a Devanagari letter from its vowel mark)
+  const u = unitName(it.unit), tracked = status !== 'none', label = itemName(id).replace(/^[a-z]/, ch => ch.toUpperCase()), name = esc(label);
+  // − quantity +: the number sits between the buttons that change it
+  const right = tracked
+    ? `<div class="invscr-stepper">
+        <button data-act="inv-step" data-id="${esc(id)}" data-d="-1" aria-label="− ${name}" ${qty <= 0 ? 'disabled' : ''}>${icon('minus', 18, 2.6)}</button>
+        <span class="invscr-qty num" aria-live="polite"><b>${esc(fmtQty(qty))}</b><small>${esc(u)}</small></span>
+        <button data-act="inv-step" data-id="${esc(id)}" data-d="1" aria-label="+ ${name}">${icon('plus', 18, 2.6)}</button></div>`
+    : `<button class="invscr-track" data-act="inv-track" data-id="${esc(id)}">${icon('plus', 16, 2.6)}${esc(L.invTrackShort)}</button>`;
+  return `<li class="invscr-card s-${status}">
+    <button class="invscr-card-main" data-act="inv-open" data-id="${esc(id)}">
+      <span class="invscr-ava" aria-hidden="true">${esc(initial(label))}</span>
+      <span class="invscr-info"><span class="invscr-name">${name}</span>
+        <span class="invscr-sub"><span class="invscr-tag">${esc(invLabel(status))}</span><span class="num">${it.price ? esc(money(it.price)) + ' / ' + esc(u) : '—'}</span></span></span>
+    </button>
+    ${right}
+  </li>`;
+}
+/** The list: on "all", grouped into what to reorder, what is in stock and what is not tracked; on a filter, one group. */
+function invListHTML(rows) {
+  if (!rows.length) return `<li class="invscr-empty">${icon('box', 30)}<span>${esc(L.invEmpty)}</span></li>`;
+  const group = (title, rs, cls = '') => rs.length ? `<li class="invscr-sec ${cls}">${title ? `<h2>${esc(title)}<b class="num">${rs.length}</b></h2>` : ''}<ul class="invscr-group">${rs.map(invRowHTML).join('')}</ul></li>` : '';
+  if (ui.inv.tab !== 'all') return group('', rows);
+  return group(L.invSecNeed, rows.filter(r => r.status === 'out' || r.status === 'low'), 'need')
+    + group(L.invSecOk, rows.filter(r => r.status === 'ok'))
+    + group(L.invTabUntracked, rows.filter(r => r.status === 'none'));
+}
+function viewInventory() {
+  ui.inv = ui.inv || { tab: 'all', q: '' };
+  return `<section class="invscr">
+    <header class="invscr-head"><button class="back" data-act="back" aria-label="${esc(L.back)}">${icon('back', 26)}</button><h1>${esc(L.inventoryTitle)}</h1></header>
+    <div class="invscr-hero" id="inv-stats"></div>
+    <label class="invscr-bar">${icon('search', 20)}<input id="inv-q" class="invscr-search" type="search" placeholder="${esc(L.invSearch)}" aria-label="${esc(L.invSearch)}" value="${esc(ui.inv.q)}" autocomplete="off" spellcheck="false"></label>
+    <div class="invscr-tabs" id="inv-tabs" role="tablist"></div>
+    <ul class="invscr-list" id="inv-list"></ul>
+    <div class="invscr-foot" id="inv-foot"></div>
+  </section>`;
+}
+/** Redraw the parts of the inventory screen that change: summary, tabs, cards and footer. */
+function paintInventory() {
+  if (ui.view !== 'inventory') return;
   const c = cat(), st = S.get().stock;
-  const low = lowStock(st, c);
-  const lowIds = new Set(low.map(x => x.id));
-  const ids = Object.keys(st).filter(id => c[id]).sort((a, b) => (lowIds.has(b) - lowIds.has(a)) || st[a] / lowAt(c[a]) - st[b] / lowAt(c[b]));
-  const rows = ids.map(id => `<li class="stock-row ${lowIds.has(id) ? 'low' : ''}"><span class="info"><span class="name">${esc(itemName(id))}</span>
-      ${lowIds.has(id) ? `<span class="meta">${icon('alert', 14, 2.4)} ${esc(L.lowTitle)}</span>` : ''}</span>
-      <span class="qty num">${esc(fmtQty(st[id]))} ${esc(unitName(c[id].unit))}</span></li>`).join('');
-  openSheet(`<h2>${esc(L.stockTitle)}</h2>
-    <ul class="stock-list">${rows || `<li class="empty">—</li>`}</ul>
-    ${low.length ? `<div class="actions one"><button class="btn whatsapp full" data-act="send-order">${icon('send', 22)}${esc(L.orderBtn)}</button></div>` : ''}`, 'stock');
+  const ids = Object.keys(st).filter(id => c[id]);
+  const n = { ok: 0, low: 0, out: 0 };
+  let value = 0;
+  for (const id of ids) { const s = invStatus(id, st[id], c); n[s]++; value += st[id] * (c[id].price || 0); }
+  const all = Object.values(c).filter(it => it.unit).length;
+  $('#inv-stats').innerHTML = `
+    <div class="invscr-hero-top"><span class="invscr-eyebrow">${esc(L.invValue)} · ${esc(L.invItems(ids.length))}</span><strong class="invscr-value num">${esc(money(Math.round(value)))}</strong></div>
+    <div class="invscr-meter" aria-hidden="true"><i class="ok" style="flex:${n.ok}"></i><i class="low" style="flex:${n.low}"></i><i class="out" style="flex:${n.out}"></i></div>
+    <div class="invscr-counts">
+      <span class="ok"><b class="num">${n.ok}</b>${esc(L.invOk)}</span>
+      <span class="low"><b class="num">${n.low}</b>${esc(L.invLow)}</span>
+      <span class="out"><b class="num">${n.out}</b>${esc(L.invOut)}</span>
+      <span class="none"><b class="num">${all - ids.length}</b>${esc(L.invNone)}</span>
+    </div>`;
+  const tabs = [['all', L.invTabAll, all], ['low', L.invTabLow, n.low], ['out', L.invTabOut, n.out], ['untracked', L.invTabUntracked, all - ids.length]];
+  $('#inv-tabs').innerHTML = tabs.map(([k, label, count]) => `<button role="tab" class="invscr-tab ${ui.inv.tab === k ? 'on' : ''}" aria-selected="${ui.inv.tab === k}" data-act="inv-tab" data-tab="${k}">${esc(label)}<b class="num">${count}</b></button>`).join('');
+  const rows = invRows();
+  $('#inv-list').innerHTML = invListHTML(rows);
+  $('#inv-foot').innerHTML = `<button class="invscr-add" data-act="inv-new">${icon('plus', 20, 2.6)}${esc(L.invNew)}</button>`
+    + (n.low + n.out ? `<button class="invscr-order" data-act="send-order" aria-label="${esc(L.orderBtn)}">${icon('send', 20)}${esc(L.invOrder)}<b class="num">${n.low + n.out}</b></button>` : '');
+}
+function finishInv(msg = L.invSaved) { closeSheet(); paintInventory(); toast(msg); }
+function openInventory(spoken = false) {
+  closeSheet();
+  ui.inv = ui.inv || { tab: 'all', q: '' };
+  go('inventory');
   if (spoken) {
+    const c = cat(), low = lowStock(S.get().stock, c);
     const out = low.filter(x => x.qty === 0).map(x => itemName(x.id));
     const few = low.filter(x => x.qty > 0).map(x => L.lowItem(itemName(x.id), fmtQty(x.qty), unitName(c[x.id].unit)));
     say(low.length ? ((out.length ? L.outWarn(out) : '') + (few.length ? L.lowWarn(few) : '')).trim() : L.allStocked);
   }
 }
+// Kept for the voice path ("stock kitna hai"): same screen.
+function openStock(spoken) { openInventory(spoken); }
+function openItemSheet(id) {
+  const it = cat()[id];
+  if (!it) return;
+  const st = S.get().stock[id], tracked = st !== undefined, u = unitName(it.unit), status = invStatus(id, st, cat());
+  ui.inv.sheetId = id;
+  openSheet(`<h2>${esc(itemName(id))}</h2>
+    <p class="invscr-chip s-${status}">${esc(invLabel(status))}${tracked ? ` · <b class="num">${esc(fmtQty(st))}</b> ${esc(u)}` : ''}</p>
+    <div class="invscr-form">
+    ${tracked ? `<label class="field"><span>${esc(L.invSetQty)} · ${esc(u)}</span><span class="invscr-row-in"><input id="inv-qty" class="input num" inputmode="decimal" value="${esc(fmtQty(st))}"><button class="btn primary" data-act="inv-set-qty">${esc(L.invSave)}</button></span></label>
+      <label class="field"><span>${esc(L.invAddQty)} · ${esc(u)}</span><span class="invscr-row-in"><input id="inv-add" class="input num" inputmode="decimal" placeholder="0"><button class="btn secondary" data-act="inv-add-qty">${icon('plus', 18, 2.6)}${esc(L.invAdd)}</button></span></label>`
+      : `<div class="actions one"><button class="btn primary full" data-act="inv-track-sheet">${icon('plus', 20, 2.6)}${esc(L.invTrack)}</button></div>`}
+    <label class="field"><span>${esc(L.invPriceLabel)}</span><span class="invscr-row-in"><input id="inv-price" class="input num" inputmode="decimal" value="${it.price === null || it.price === undefined ? '' : esc(it.price)}" placeholder="₹"><button class="btn secondary" data-act="inv-save-price">${esc(L.invSave)}</button></span></label>
+    </div>
+    ${tracked ? `<button class="link-btn invscr-untrack" data-act="inv-untrack">${esc(L.invUntrack)}</button>` : ''}`, 'inv');
+}
+function openNewItemSheet() {
+  ui.inv = ui.inv || { tab: 'all', q: '' };
+  ui.inv.newUnit = 'kg';
+  openSheet(`<h2>${esc(L.invNewTitle)}</h2>
+    <div class="field"><span>${esc(L.invName)}</span><input id="inv-nm" class="input" autocomplete="off" autocapitalize="words"></div>
+    <div class="field"><span>${esc(L.invUnit)}</span><div class="invscr-units" role="group">${INV_UNITS.map(u => `<button aria-pressed="${u === 'kg'}" data-act="inv-unit" data-unit="${u}">${esc(L.unit[u] || u)}</button>`).join('')}</div></div>
+    <div class="field"><span>${esc(L.invPriceLabel)}</span><input id="inv-np" class="input num" inputmode="decimal" placeholder="₹"></div>
+    <div class="field"><span>${esc(L.invOpening)}</span><input id="inv-no" class="input num" inputmode="decimal" placeholder="0"></div>
+    <div class="actions one"><button class="btn primary full" data-act="inv-new-save">${esc(L.invCreate)}</button></div>`, 'inv');
+  setTimeout(() => { const i = $('#inv-nm'); if (i) i.focus(); }, 340);
+}
+const invActions = {
+  'inv-tab': el => { ui.inv.tab = el.dataset.tab; paintInventory(); },
+  'inv-step': el => {
+    const id = el.dataset.id, it = cat()[id];
+    if (!it) return;
+    S.setStock(id, (S.get().stock[id] || 0) + Number(el.dataset.d) * invStep(it.unit));
+    paintInventory();
+  },
+  'inv-open': el => openItemSheet(el.dataset.id),
+  'inv-track': el => { S.setStock(el.dataset.id, 0); paintInventory(); toast(L.invSaved); },
+  'inv-new': () => openNewItemSheet(),
+  'inv-track-sheet': () => { S.setStock(ui.inv.sheetId, 0); finishInv(); },
+  'inv-set-qty': () => {
+    const inp = $('#inv-qty'), v = parseFloat(inp.value);
+    if (isNaN(v) || v < 0) return inp.focus();
+    S.setStock(ui.inv.sheetId, v);
+    finishInv();
+  },
+  'inv-add-qty': () => {
+    const inp = $('#inv-add'), v = parseFloat(inp.value);
+    if (!(v > 0)) return inp.focus();
+    const id = ui.inv.sheetId;
+    S.setStock(id, (S.get().stock[id] || 0) + v);
+    finishInv();
+  },
+  'inv-save-price': () => {
+    const inp = $('#inv-price'), v = parseFloat(inp.value);
+    if (isNaN(v) || v < 0) return inp.focus();
+    S.setPrice(ui.inv.sheetId, v);
+    syncCatalog();
+    finishInv();
+  },
+  'inv-untrack': () => { S.untrackStock(ui.inv.sheetId); finishInv(); },
+  'inv-unit': el => {
+    ui.inv.newUnit = el.dataset.unit;
+    document.querySelectorAll('[data-act="inv-unit"]').forEach(b => b.setAttribute('aria-pressed', b === el));
+  },
+  'inv-new-save': () => {
+    const nm = $('#inv-nm'), np = $('#inv-np'), no = $('#inv-no');
+    const name = nm.value.trim();
+    if (!name) return nm.focus();
+    const pRaw = np.value.trim(), price = pRaw === '' ? null : parseFloat(pRaw);
+    if (price !== null && (isNaN(price) || price < 0)) return np.focus();
+    const oRaw = no.value.trim(), opening = oRaw === '' ? 0 : parseFloat(oRaw);
+    if (isNaN(opening) || opening < 0) return no.focus();
+    const it = S.addItem({ name, unit: ui.inv.newUnit || 'kg', price });
+    S.setStock(it.id, opening);
+    syncCatalog();
+    finishInv();
+  },
+};
+document.addEventListener('input', ev => {
+  if (ev.target && ev.target.id === 'inv-q') { ui.inv.q = ev.target.value; paintInventory(); }
+});
+
 function sendOrder() {
   const c = cat(), s = S.get();
   const lines = lowStock(s.stock, c).map(x => `${itemName(x.id)}: ${fmtQty(Math.max(Math.ceil(x.lowAt * 3 - x.qty), x.lowAt))} ${unitName(c[x.id].unit)}`);
@@ -1016,7 +1195,7 @@ function savePhone() {
   S.setPhone(c.id, p.phone);
   closeSheet();
   V.chime('ok');
-  ui.view = 'customer'; ui.cid = c.id; render(); window.scrollTo({ top: 0 });
+  go('customer', c.id);
   const m = L.phoneSaved(nm(c)); toast(m); say(m);
 }
 function switchLang(to) {
@@ -1088,7 +1267,7 @@ async function loadShop(sess) {
   } finally { ui.loading = false; }
   syncCatalog();
   loadProfile(sess);
-  ui.view = 'home';
+  ui.hist = []; ui.view = 'home';
 }
 
 // ---------------------------------------------------------------- the shop's profile
@@ -1166,15 +1345,48 @@ function openProfile() {
   closeSheet();
   const p = profile();
   ui.pf = { address: p.address, lat: p.lat, lng: p.lng, logo: p.logo, photo: p.photo, locating: false };
-  ui.view = 'profile'; render(); window.scrollTo({ top: 0 });
+  go('profile');
 }
 function viewProfile() {
   const d = ui.pf || profile();
   const s = S.get();
+  const user = (API.session() || {}).user || {};
   const name = lang() === 'en' ? s.shop.latin || s.shop.name : s.shop.name;
   const has = d.lat !== null && d.lat !== undefined;
+  const phone = String(user.phone || '').replace(/^(\d{5})(\d{5})$/, '$1 $2');
+  // What the shop's customers see, and how much of it is filled in.
+  const checks = [
+    [L.pfChkLogo, !!d.logo], [L.pfChkPhoto, !!d.photo], [L.pfChkAddr, !!String(d.address || '').trim()],
+    [L.pfChkMap, has], [L.pfChkUpi, !!s.shop.upi],
+  ];
+  const done = checks.filter(c => c[1]).length;
+  const due = s.customers.reduce((a, c) => a + Math.max(0, S.balance(c.id)), 0);
+  const pct = Math.round((done / checks.length) * 100);
   return `<div class="sub-top"><button class="back" data-act="home" aria-label="${esc(L.back)}">${icon('back', 26)}</button><h1>${esc(L.profileTitle)}</h1></div>
-    <section class="profile">
+    <section class="profile pf-screen">
+      <div class="pf-hero">
+        <span class="pf-hero-av" aria-hidden="true">${d.logo ? `<img src="${esc(d.logo)}" alt="">` : esc(initial(name))}</span>
+        <div class="pf-hero-txt">
+          <b>${esc(name)}</b>
+          <span>${esc(user.name || '')}${user.name ? ' · ' : ''}${esc(L.pfOwnerRole)}</span>
+          <span id="sync-chip" class="sync-chip ${sync.status}">${esc(user.local ? L.syncLocal : L.sync[sync.status])}</span>
+        </div>
+      </div>
+
+      <div class="pf-setup card">
+        <div class="pf-setup-top"><b>${esc(L.pfSetupTitle)}</b><span class="num">${esc(L.pfProgress(done, checks.length))}</span></div>
+        <div class="pf-meter" aria-hidden="true"><i style="width:${pct}%"></i></div>
+        <div class="pf-chips">${checks.map(([label, ok]) => `<span class="pf-chip ${ok ? 'ok' : ''}">${ok ? icon('check', 14) : ''}${esc(label)}</span>`).join('')}</div>
+      </div>
+
+      <h2 class="pf-head">${esc(L.pfAtGlance)}</h2>
+      <div class="pf-stats">
+        <div class="pf-stat"><b class="num">${s.customers.length}</b><span>${esc(L.pfCustomers)}</span></div>
+        <div class="pf-stat"><b class="num">${esc(money(due))}</b><span>${esc(L.pfDue)}</span></div>
+        <div class="pf-stat"><b class="num">${Object.keys(s.stock).length}</b><span>${esc(L.pfItems)}</span></div>
+      </div>
+
+      <h2 class="pf-head">${esc(L.pfKirana)}</h2>
       <div class="pf-photo card">
         ${d.photo ? `<img src="${esc(d.photo)}" alt="${esc(L.pfPhoto)}">` : `<label class="pf-empty" for="pf-photo">${icon('file', 28)}<span>${esc(L.pfAddPhoto)}</span></label>`}
         <div class="pf-photo-acts"><label class="btn secondary" for="pf-photo">${esc(d.photo ? L.pfChangePhoto : L.pfAddPhotoShort)}</label>
@@ -1188,6 +1400,11 @@ function viewProfile() {
           ${d.logo ? `<button class="link-btn" data-act="pf-clear" data-what="logo">${esc(L.pfRemove)}</button>` : ''}</div></div>
         <input type="file" id="pf-logo" accept="image/*" hidden>
       </div>
+      <div class="set-group">
+        <div class="set-row"><div class="set-txt"><small>${esc(L.shopName)}</small><b>${esc(s.shop.name || '—')}</b></div></div>
+        <div class="set-row"><div class="set-txt"><small>${esc(L.upiId)}</small><b>${esc(s.shop.upi || '—')}</b></div></div>
+        <button class="set-row set-link" data-act="settings"><span class="set-ic">${icon('gear', 22)}</span><span class="set-txt"><b>${esc(L.pfOpenSettings)}</b><small>${esc(L.pfNameInSettings)}</small></span></button>
+      </div>
       <label class="field"><span>${esc(L.pfAddress)}</span><textarea class="input" id="pf-addr" rows="3" maxlength="300" placeholder="${esc(L.pfAddressPh)}">${esc(d.address || '')}</textarea></label>
       <div class="field"><span>${esc(L.pfMap)}</span>
         <button class="btn secondary full" data-act="pf-locate" ${d.locating ? 'disabled' : ''}>${icon('down', 20)}${esc(d.locating ? L.pfLocating : has ? L.pfRelocate : L.pfLocate)}</button>
@@ -1196,6 +1413,14 @@ function viewProfile() {
           <button class="link-btn" data-act="pf-clear" data-what="location">${esc(L.pfRemoveLoc)}</button></div>` : ''}
       </div>
       <p class="fineprint">${esc(L.pfHint)}</p>
+
+      <h2 class="pf-head">${esc(L.pfAccount)}</h2>
+      <div class="set-group">
+        <div class="set-row"><div class="set-txt"><small>${esc(L.pfOwnerName)}</small><b>${esc(user.name || '—')}</b></div></div>
+        <div class="set-row"><div class="set-txt"><small>${esc(L.pfPhone)}</small><b class="num">${esc(phone || '—')}</b></div></div>
+        <button class="set-row set-link" data-act="change-pin"><span class="set-ic">${icon('lock', 22)}</span><span class="set-txt"><b>${esc(L.pfChangePin)}</b></span></button>
+      </div>
+
       <div class="actions one"><button class="btn primary full" data-act="pf-save">${esc(L.save)}</button></div>
     </section>`;
 }
@@ -1225,12 +1450,17 @@ async function profileSave() {
   const sess = API.session();
   const sent = sess && sess.user.local ? true : await pushProfile();
   if (sess && sess.user.local) saveProfile({ ...profile(), dirty: false });
-  ui.view = 'home'; ui.pf = null; render(); window.scrollTo({ top: 0 });
+  ui.pf = null; popView();
   const m = sent ? L.pfSaved : L.pfSavedLater;
   toast(m, sent ? 'ok' : 'warn'); say(m);
 }
 
-const loginField = (name, label, attrs = '') => `<label class="field"><span>${esc(label)}</span><input class="input" name="${name}" ${attrs} required></label>`;
+// The typed values live in ui.login.draft (memory only) so a failed login, or the redraw while
+// it runs, does not wipe what the user typed.
+const loginField = (name, label, attrs = '') => {
+  const v = (ui.login.draft || {})[name];
+  return `<label class="field"><span>${esc(label)}</span><input class="input" name="${name}" ${v ? `value="${esc(v)}"` : ''} ${attrs} required></label>`;
+};
 const PHONE_IN = 'inputmode="numeric" autocomplete="tel" maxlength="10" pattern="[0-9]*"';
 const PIN_IN = 'type="password" inputmode="numeric" maxlength="6" pattern="[0-9]*" autocomplete="current-password"';
 function viewLogin() {
@@ -1259,7 +1489,6 @@ function viewLogin() {
     <form data-form="login" class="login-form" novalidate>
       ${fields}
       ${lg.error ? `<p class="login-err" role="alert">${esc(lg.error)}</p>` : ''}
-      ${lg.offline ? `<button class="btn secondary full" type="button" data-act="login-offline">${esc(L.offlineDemo)}</button>` : ''}
       <button class="btn primary full" type="submit" ${lg.busy ? 'disabled' : ''}>${esc(lg.busy ? L.loading : submit)}</button>
     </form>
     <button class="link-btn" data-act="login-mode" data-mode="${altMode}">${esc(altText)}</button>
@@ -1271,6 +1500,7 @@ function viewLogin() {
 async function submitLogin(form) {
   const f = Object.fromEntries(new FormData(form));
   const lg = ui.login;
+  lg.draft = f;
   lg.busy = true; lg.error = ''; render();
   try {
     let out;
@@ -1280,15 +1510,18 @@ async function submitLogin(form) {
     else out = await API.login('customer/login', { phone: f.phone, pin: f.pin });
     if (out.user.role === 'shopkeeper') await loadShop(API.session());
     else ui.portal = null;
-    lg.busy = false; lg.mode = 'login';
+    lg.busy = false; lg.mode = 'login'; lg.draft = null;
     render(); window.scrollTo({ top: 0 });
     say(L.welcome(out.user.name || ''));
   } catch (e) {
     if (role() === 'shopkeeper' && S.get().shopId !== (API.session().shop || {}).id) API.setSession(null); // logged in but couldn't load the shop
     lg.busy = false;
     lg.error = L.err[e.code] || L.err.generic;
-    lg.offline = e.code === 'offline' || e.status >= 500; // the server is unreachable: the app can still run as a demo
+    // A wrong PIN clears only the PIN and puts the cursor back in it; the number stays.
+    if (lg.draft && (e.code === 'wrong_credentials' || e.code === 'locked')) lg.draft.pin = '';
     render();
+    const pinEl = document.querySelector('form[data-form="login"] input[name="pin"]');
+    if (pinEl && lg.error) { pinEl.focus(); }
   }
 }
 
@@ -1319,7 +1552,8 @@ function viewPortal() {
       <span class="amt num ${s.balance > 0 ? '' : s.balance < 0 ? 'adv' : 'zero'}">${esc(balLabel(s.balance))}</span></button></li>`).join('');
   return `<div class="portal">
     <header class="top"><div class="brand"><span class="logo">${icon('mic', 24, 2.2)}</span><div><h1>${esc((sess.user && sess.user.name) || L.myShops)}</h1><p>${esc(L.appName)}</p></div></div>
-      <div class="top-actions"><button class="icon-btn" data-act="logout" aria-label="${esc(L.logout)}">${icon('close', 22)}</button></div></header>
+      <div class="top-actions"><button class="icon-btn" data-act="change-pin" aria-label="${esc(L.changePin)}">${icon('lock', 22)}</button>
+        <button class="icon-btn" data-act="logout" aria-label="${esc(L.logout)}">${icon('close', 22)}</button></div></header>
     <section class="hero card">
       <div class="who">${esc(L.youOwe)}</div>
       <div class="big num ${p.totalDue ? '' : 'zero'}">${p.totalDue ? money(p.totalDue) : esc(L.settledLbl)}</div>
@@ -1386,7 +1620,7 @@ async function doLogout() {
   await API.logout();
   S.replaceState({}, null); // nothing of this shop stays on a shared phone
   localStorage.removeItem(PROFILE);
-  ui.view = 'home'; ui.portal = null; ui.login = { tab: 'shop', mode: 'login', error: '', busy: false };
+  ui.hist = []; ui.view = 'home'; ui.portal = null; ui.login = { tab: 'shop', mode: 'login', error: '', busy: false };
   render();
 }
 
@@ -1406,8 +1640,7 @@ async function autoPay(cid, amount, transcript) {
   counter.lastAuto = { id: e.id, at: Date.now() };
   V.chime('ok'); V.vibrate(35);
   const bal = S.balance(cid);
-  if (!counter.on) { ui.view = 'customer'; ui.cid = cid; ui.flash = 'e-' + e.id; } else { ui.view = 'home'; ui.flash = 'c-' + cid; }
-  render();
+  if (!counter.on) go('customer', cid, 'e-' + e.id); else root('home', 'c-' + cid);
   const msg = L.upiAuto(nm(c), amount, bal);
   toast(msg, 'ok', { undo: e.id });
   await say(msg);
@@ -1459,8 +1692,7 @@ function upiAssign(cid) {
   const c = S.customer(cid);
   const e = S.addEntry({ cid, type: 'payment', amount: p.amount, items: [], via: 'upi', transcript: p.transcript, at: p.at });
   V.chime('ok');
-  if (counter.on) { ui.view = 'home'; ui.flash = 'c-' + cid; } else { ui.view = 'customer'; ui.cid = cid; ui.flash = 'e-' + e.id; }
-  render();
+  if (counter.on) root('home', 'c-' + cid); else go('customer', cid, 'e-' + e.id);
   const msg = L.saved({ type: 'payment', name: nm(c) }, S.balance(cid));
   toast(msg, 'ok', { undo: e.id }); say(msg);
 }
@@ -1469,7 +1701,7 @@ function upiLater() {
   if (!p || p.purpose !== 'upi') return;
   closeSheet();
   if (!p.uid) S.addUnmatched({ amount: p.amount, at: p.at, transcript: p.transcript });
-  ui.view = 'home'; render(); window.scrollTo({ top: 0 });
+  root('home');
   toast(L.laterSay, 'warn'); say(L.laterSay);
 }
 function openUnmatched() {
@@ -1495,7 +1727,7 @@ async function startCounter() {
   if (!V.canListen()) { toast(L.noSpeech, 'warn'); return; }
   counter.on = true;
   await holdScreen();
-  ui.view = 'home'; render();
+  root('home');
   await say(L.counterOnSay);
   counterLoop();
 }
@@ -1510,7 +1742,7 @@ async function startMunim() {
   if (!V.canListen()) { toast(L.noSpeech, 'warn'); openType(); return; }
   munim.on = true;
   await holdScreen();
-  ui.view = 'home'; render();
+  root('home');
   await say(L.munimOnSay);
   counterLoop();
 }
@@ -1601,17 +1833,17 @@ async function askConsent(e, c, msg) {
   flow.consent = null;
   closeSheet();
   if (res.blob && S.get().entries.some(x => x.id === e.id)) {
-    try { await R.putClip(e.id, res.blob); S.updateEntry(e.id, { consent: true }); } catch (err) { return toast(L.noRecorder, 'warn'); }
+    try { await R.putClip(e.id, res.blob); S.updateEntry(e.id, { consent: true }); } catch (err) { return toast(L.noRecorder, 'warn', { undo: e.id }); }
     render();
     toast(L.consentSaved); say(L.consentSaved);
-  } else if (res.error === 'denied' || res.error === 'failed') toast(L.noRecorder, 'warn');
+  // The warning replaces the "saved" toast: keep its undo, or a mic problem would take away the way to take the entry back.
+  } else if (res.error === 'denied' || res.error === 'failed') toast(L.noRecorder, 'warn', { undo: e.id });
 }
 
 
 function showBalance(c) {
   recent.asked[c.id] = Date.now();
-  ui.view = 'customer'; ui.cid = c.id; ui.flash = 'bal';
-  render(); window.scrollTo({ top: 0 });
+  go('customer', c.id, 'bal');
   say(L.balanceSay(nm(c), S.balance(c.id), S.dueDays(c.id) || 0));
 }
 
@@ -1873,8 +2105,7 @@ function commit() {
   const bal = S.balance(c.id);
   const msg = L.saved({ type: e.type, name: nm(c) }, bal);
   const secs = raceStop(true);
-  ui.view = 'customer'; ui.cid = c.id; ui.flash = 'e-' + e.id;
-  render(); window.scrollTo({ top: 0 });
+  go('customer', c.id, 'e-' + e.id);
   toast(secs ? `${msg} · ${L.savedIn(secs)}` : msg, 'ok', { undo: e.id });
   if (e.type === 'credit' && consentOn() && R.canRecord()) return askConsent(e, c, msg + warn);
   say(msg + warn);
@@ -1982,8 +2213,7 @@ function commitBatch() {
   V.chime('ok'); V.vibrate(35);
   const msg = L.batchSaved(saved.length);
   const secs = raceStop(true);
-  ui.view = 'home'; ui.flash = [...new Set(saved.map(e => 'c-' + e.cid))];
-  render(); window.scrollTo({ top: 0 });
+  root('home', [...new Set(saved.map(e => 'c-' + e.cid))]);
   toast(secs ? `${msg} · ${L.savedIn(secs)}` : msg, 'ok', { undo: saved.map(e => e.id).join(',') });
   say(msg + lowWarnText(out));
 }
@@ -2069,8 +2299,8 @@ function showSummary() {
 
 function openReminders(spoken) {
   closeSheet();
-  ui.view = 'reminders'; ui.remind = { picked: null, queue: null, idx: 0 };
-  render(); window.scrollTo({ top: 0 });
+  ui.remind = { picked: null, queue: null, idx: 0 };
+  go('reminders');
   if (spoken) {
     const due = S.dueList().filter(x => ui.remind.picked.has(x.c.id));
     say(L.remindSay(due.length, due.reduce((a, x) => a + x.bal, 0)));
@@ -2080,11 +2310,12 @@ function openReminders(spoken) {
 // ---- type instead of speaking
 function openType(prefill) {
   openSheet(`<h2>${esc(L.typeTitle)}</h2>
-    <form data-form="type"><div style="display:flex;gap:8px;margin-top:10px">
-      <input class="input" id="type-in" placeholder="${esc(L.typePlaceholder)}" autocomplete="off" value="${esc(prefill || '')}">
-      <button class="btn primary small" type="submit">${esc(L.go)}</button></div></form>
-    <p class="preview-label">${esc(L.sayLike)}</p>
-    <div class="examples">${L.examples.map(x => `<button class="example" data-act="example" data-text="${esc(x)}">${esc(x)}</button>`).join('')}</div>`, 'type');
+    <form data-form="type" class="type-form">
+      <input class="input type-in" id="type-in" placeholder="${esc(L.typePlaceholder)}" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="go" value="${esc(prefill || '')}">
+      <p class="preview-label">${esc(L.sayLike)}</p>
+      <div class="examples">${L.examples.map(x => `<button type="button" class="example" data-act="example" data-text="${esc(x)}">${esc(x)}</button>`).join('')}</div>
+      <div class="actions one sticky"><button class="btn primary full" type="submit">${esc(L.go)}</button></div>
+    </form>`, 'type');
   setTimeout(() => { const i = $('#type-in'); if (i) i.focus(); }, 340);
 }
 function submitTyped(text) {
@@ -2108,7 +2339,7 @@ function openManual(state = { type: 'credit', cid: null, q: '', amount: '' }) {
     <label class="field"><span>${esc(L.amount)}</span><input class="input amount-in num" id="m-amt" inputmode="numeric" pattern="[0-9]*" placeholder="₹0" value="${esc(state.amount)}" autocomplete="off"></label>
     <label class="field"><span>${esc(L.pickCustomer)}</span><input class="input" id="m-q" placeholder="${esc(L.search)}" value="${esc(state.q)}" autocomplete="off"></label>
     <div class="pick-list"><ul class="list">${addNew}${list}</ul></div>
-    <div class="actions one"><button class="btn primary full" data-act="m-go">${esc(L.go)}</button></div>`, 'manual');
+    <div class="actions one sticky"><button class="btn primary full" data-act="m-go">${esc(L.go)}</button></div>`, 'manual');
 }
 function manualGo() {
   const m = flow.manual;
@@ -2141,30 +2372,118 @@ function openEdit(id) {
 }
 
 // ---- settings
-function openSettings() {
+// Unsaved edits survive a language change (the screen is re-rendered in the new language).
+function captureSettingsDraft() {
+  const shop = $('#s-shop');
+  if (!shop) return;
+  flow.settingsDraft = {
+    shop: shop.value,
+    upi: $('#s-upi').value,
+    voice: $('[data-act="s-voice"]').getAttribute('aria-checked') === 'true',
+    consent: $('[data-act="s-consent"]').getAttribute('aria-checked') === 'true'
+  };
+}
+function viewSettings() {
   const s = S.get();
+  const d = flow.settingsDraft || {};
+  const shopVal = d.shop ?? s.shop.name;
+  const upiVal = d.upi ?? s.shop.upi;
+  const voiceOn = d.voice ?? !!s.voiceReplies;
+  const consentVal = d.consent ?? consentOn();
   const langs = Object.entries(LANGS).map(([k, v]) => `<button aria-pressed="${s.lang === k}" data-act="s-lang" data-lang="${k}">${esc(v.label)}</button>`).join('');
-  openSheet(`<h2>${esc(L.settings)}</h2>
-    <div class="field"><span>${esc(L.language)}</span><div class="seg three" role="group">${langs}</div></div>
-    <label class="field"><span>${esc(L.shopName)}</span><input class="input" id="s-shop" value="${esc(s.shop.name)}" autocomplete="off"></label>
-    <label class="field"><span>${esc(L.upiId)}</span><input class="input" id="s-upi" value="${esc(s.shop.upi)}" placeholder="${esc(L.upiPlaceholder)}" inputmode="email" spellcheck="false" autocomplete="off"></label>
-    <div class="toggle"><span>${esc(L.voiceReplies)}</span><button class="switch" role="switch" aria-checked="${s.voiceReplies}" data-act="s-voice" aria-label="${esc(L.voiceReplies)}"></button></div>
-    <div class="toggle"><span>${esc(L.consentSetting)}</span><button class="switch" role="switch" aria-checked="${consentOn()}" data-act="s-consent" aria-label="${esc(L.consentSetting)}"></button></div>
-    <button class="btn secondary full" style="margin-top:12px" data-act="profile">${icon('file', 20)}${esc(L.profileBtn)}</button>
-    <button class="btn secondary full" style="margin-top:12px" data-act="price-list">${esc(L.priceList)}</button>
-    <div class="account-box"><span>${esc(L.account)}</span><b>${esc((API.session().user || {}).name || '')} · ${esc((API.session().user || {}).phone || '')}</b>
-      <span id="sync-chip" class="sync-chip ${sync.status}">${esc(L.sync[sync.status])}</span>
-      <button class="btn secondary full" data-act="logout">${esc(L.logout)}</button></div>
-    <div class="actions">${(API.session().shop || {}).demo ? `<button class="btn danger" data-act="s-reset">${esc(L.resetDemo)}</button>` : ''}<button class="btn primary" data-act="s-save">${esc(L.save)}</button></div>
-    <p class="fineprint">${icon('lock', 14)} ${esc(L.privacy)}</p>`, 'settings');
+  const theme = themePref();
+  const themes = [['system', L.themeAuto], ['light', L.themeLight], ['dark', L.themeNight]]
+    .map(([k, label]) => `<button aria-pressed="${theme === k}" data-act="s-theme" data-theme="${k}">${esc(label)}</button>`).join('');
+  const user = API.session().user || {};
+  const phone = String(user.phone || '').replace(/^(\d{5})(\d{5})$/, '$1 $2');
+  return `<div class="sub-top"><button class="back" data-act="back" aria-label="${esc(L.back)}">${icon('back', 26)}</button><h1>${esc(L.settings)}</h1></div>
+    <section class="profile settings-screen">
+    <div class="set-account">
+      <span class="set-avatar" aria-hidden="true">${esc(initial(user.name || s.shop.name))}</span>
+      <div class="set-who"><b>${esc(user.name || s.shop.name)}</b>${phone ? `<span class="num">${esc(phone)}</span>` : ''}
+        <span class="set-sync"><span id="sync-chip" class="sync-chip ${sync.status}">${esc(L.sync[sync.status])}</span><small id="last-backup" class="fineprint" hidden></small></span></div>
+    </div>
+
+    <h2 class="set-head">${esc(L.secShop)}</h2>
+    <div class="set-group">
+      <label class="set-field"><span>${esc(L.shopName)}</span><input class="input" id="s-shop" value="${esc(shopVal)}" autocomplete="off"></label>
+      <label class="set-field"><span>${esc(L.upiId)}</span><input class="input" id="s-upi" value="${esc(upiVal)}" placeholder="${esc(L.upiPlaceholder)}" inputmode="email" spellcheck="false" autocomplete="off"><small>${esc(L.upiHint)}</small></label>
+    </div>
+
+    <h2 class="set-head">${esc(L.secLook)}</h2>
+    <div class="set-group">
+      <div class="set-field"><span>${esc(L.language)}</span><div class="seg three" role="group" aria-label="${esc(L.language)}">${langs}</div></div>
+      <div class="set-field"><span>${esc(L.theme)}</span><div class="seg three" role="group" aria-label="${esc(L.theme)}">${themes}</div></div>
+    </div>
+
+    <h2 class="set-head">${esc(L.secVoice)}</h2>
+    <div class="set-group">
+      <div class="set-row"><span class="set-ic">${icon('speaker', 22)}</span><span class="set-txt"><b>${esc(L.voiceReplies)}</b><small>${esc(L.voiceHint)}</small></span>
+        <button class="switch" role="switch" aria-checked="${voiceOn}" data-act="s-voice" aria-label="${esc(L.voiceReplies)}"></button></div>
+      <div class="set-row"><span class="set-ic">${icon('mic', 22)}</span><span class="set-txt"><b>${esc(L.consentSetting)}</b></span>
+        <button class="switch" role="switch" aria-checked="${consentVal}" data-act="s-consent" aria-label="${esc(L.consentSetting)}"></button></div>
+    </div>
+
+    <h2 class="set-head">${esc(L.secSecurity)}</h2>
+    <div class="set-group">
+      <button class="set-row set-link" data-act="change-pin"><span class="set-ic">${icon('lock', 22)}</span><span class="set-txt"><b>${esc(L.changePin)}</b></span><span class="set-chev" aria-hidden="true"></span></button>
+      <button class="set-row set-link danger" data-act="logout"><span class="set-ic">${icon('logout', 22)}</span><span class="set-txt"><b>${esc(L.logout)}</b></span></button>
+    </div>
+
+    <p class="fineprint">${icon('lock', 14)} ${esc(L.privacy)}</p>
+    <div class="actions set-save"><button class="btn primary" data-act="s-save">${icon('check', 22)}${esc(L.save)}</button></div></section>`;
+}
+// Settings is a full screen (Back returns to where it was opened from).
+function openSettings() { closeSheet(); flow.settingsDraft = null; go('settings'); showLastBackup(); }
+// When the server last received this shop's ledger (GET /shop). Offline, the line stays hidden.
+async function showLastBackup() {
+  const sess = API.session();
+  if (role() !== 'shopkeeper' || !sess || sess.user.local || API.expired(sess) || !navigator.onLine) return;
+  const info = await API.shopInfo();
+  const el = $('#last-backup');
+  if (!info || !info.syncedAt || !el || ui.view !== 'settings') return;
+  el.textContent = L.lastBackup(dateLabel(new Date(info.syncedAt).getTime(), lang()));
+  el.hidden = false;
+}
+
+// ---- change PIN (shopkeeper and customer)
+function openChangePin(state = {}) {
+  flow.pin = { error: '', busy: false, ...state };
+  const p = flow.pin;
+  const pinIn = auto => PIN_IN.replace('current-password', auto);
+  openSheet(`<h2>${esc(L.changePin)}</h2>
+    <form data-form="change-pin" class="login-form" novalidate>
+      ${loginField('oldPin', L.pinOld, pinIn('current-password'))}
+      ${loginField('newPin', L.pinNew, pinIn('new-password'))}
+      ${loginField('newPin2', L.pinNew2, pinIn('new-password'))}
+      ${p.error ? `<p class="login-err" role="alert">${esc(p.error)}</p>` : ''}
+      <button class="btn primary full" type="submit" ${p.busy ? 'disabled' : ''}>${esc(p.busy ? L.loading : L.save)}</button>
+    </form>
+    <p class="fineprint">${icon('lock', 14)} ${esc(L.pinHint)}</p>`, 'change-pin');
+}
+async function submitChangePin(form) {
+  const f = Object.fromEntries(new FormData(form));
+  const oldPin = String(f.oldPin || '').trim(), newPin = String(f.newPin || '').trim(), newPin2 = String(f.newPin2 || '').trim();
+  if (!/^\d{4,6}$/.test(oldPin) || !/^\d{4,6}$/.test(newPin)) return openChangePin({ error: L.err.invalid_pin });
+  if (newPin !== newPin2) return openChangePin({ error: L.pinMismatch });
+  openChangePin({ busy: true });
+  try {
+    await API.changePin(oldPin, newPin);
+    closeSheet();
+    toast(L.pinChanged); say(L.pinChanged);
+  } catch (e) {
+    if (!role()) { closeSheet(); render(); return; } // the session itself had ended: back to the login screen
+    if (flow.sheet !== 'change-pin') return;
+    openChangePin({ error: e.code === 'wrong_credentials' ? L.pinOldWrong : L.err[e.code] || L.err.generic });
+  }
 }
 
 // ---------------------------------------------------------------- events
 const actions = {
-  'set-lang': el => { S.setPref('lang', el.dataset.lang); L = t(el.dataset.lang); ui.view = 'home'; render(); say(L.tagline); },
-  home: () => { closeSheet(); ui.view = 'home'; render(); window.scrollTo({ top: 0 }); },
+  'set-lang': el => { S.setPref('lang', el.dataset.lang); L = t(el.dataset.lang); root('home'); say(L.tagline); },
+  home: () => { closeSheet(); root('home'); },
   edit: el => openEdit(el.dataset.id),
-  open: el => { closeSheet(); ui.view = 'customer'; ui.cid = el.dataset.id; render(); window.scrollTo({ top: 0 }); },
+  open: el => { closeSheet(); go('customer', el.dataset.id); },
   reminders: () => openReminders(false),
   settings: () => openSettings(),
   profile: () => openProfile(),
@@ -2227,10 +2546,20 @@ const actions = {
     closeSheet(); ui.flash = 'e-' + e.id; render();
   },
   'e-del': () => { const id = flow.edit.id; closeSheet(); undoEntry(id); },
-  's-lang': el => { document.querySelectorAll('[data-act="s-lang"]').forEach(b => b.setAttribute('aria-pressed', b === el)); flow.settingsLang = el.dataset.lang; },
+  // Language applies at once: the whole screen (and the app) switches; typed-but-unsaved fields are kept.
+  's-lang': el => {
+    if (el.dataset.lang === lang()) return;
+    captureSettingsDraft();
+    S.setPref('lang', el.dataset.lang); L = t(el.dataset.lang); render();
+  },
+  // Theme applies at once too; no re-render needed, just move the pressed state.
+  's-theme': el => {
+    setTheme(el.dataset.theme);
+    document.querySelectorAll('[data-act="s-theme"]').forEach(b => b.setAttribute('aria-pressed', b === el));
+  },
   's-voice': el => { el.setAttribute('aria-checked', el.getAttribute('aria-checked') !== 'true'); },
   's-consent': el => { el.setAttribute('aria-checked', el.getAttribute('aria-checked') !== 'true'); },
-  'price-list': () => openPriceList(),
+  back: () => { flow.settingsDraft = null; closeSheet(); popView(); },
   'weekly-send': () => {
     const list = weeklyDue() || [];
     S.setPref('weeklyAt', Date.now());
@@ -2242,16 +2571,9 @@ const actions = {
   'weekly-later': () => { S.setPref('weeklyAt', Date.now() - WEEK + 86400000); render(); }, // ask again tomorrow
   'login-tab': el => { ui.login = { tab: el.dataset.tab, mode: 'login', error: '', busy: false }; render(); },
   'login-mode': el => { ui.login.mode = el.dataset.mode; ui.login.error = ''; render(); },
-  // The server is unreachable (no internet, or not deployed yet): run the app as it was, offline, with the demo shop.
-  'login-offline': () => {
-    API.setSession({ token: null, expiresAt: new Date(Date.now() + 30 * 86400000).toISOString(), user: { role: 'shopkeeper', name: 'Demo', local: true },
-      shop: { id: 'local-demo', name: 'शर्मा किराना', latin: 'Sharma Kirana', lang: lang(), demo: true, local: true } });
-    S.resetDemo(); S.replaceState({ ...S.get() }, 'local-demo');
-    syncCatalog(); ui.login = { tab: 'shop', mode: 'login', error: '', busy: false }; ui.view = 'home';
-    render(); say(L.tagline);
-  },
   'login-lang': el => { S.setPref('lang', el.dataset.lang); L = t(el.dataset.lang); render(); },
   logout: () => doLogout(),
+  'change-pin': () => openChangePin(),
   invite: el => inviteCustomer(el.dataset.id),
   'invite-send': () => { if (flow.invite) window.open(`https://wa.me/91${flow.invite.phone}?text=${encodeURIComponent(flow.invite.msg)}`, '_blank', 'noopener'); },
   'portal-open': el => openPortalShop(el.dataset.id),
@@ -2271,7 +2593,9 @@ const actions = {
     el.setAttribute('aria-expanded', flow.xray);
     if (flow.xray && box) box.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
   },
-  stock: () => openStock(false),
+  stock: () => openInventory(false),
+  inventory: () => openInventory(false),
+  ...invActions,
   trends: () => openTrends('week'),
   'trend-period': el => openTrends(el.dataset.p),
   'send-order': () => sendOrder(),
@@ -2288,15 +2612,6 @@ const actions = {
     S.adjustStock(flow.lastStock, -1); flow.lastStock = null;
     V.chime('undo'); render();
     const m = L.undone(L.stockTitle); toast(m, 'warn'); say(m);
-  },
-  'pl-save': () => {
-    const c = cat();
-    document.querySelectorAll('.price-in').forEach(inp => {
-      const v = parseFloat(inp.value);
-      const it = c[inp.dataset.pid];
-      if (it && !isNaN(v) && v > 0 && v !== it.price) S.setPrice(it.id, v);
-    });
-    syncCatalog(); closeSheet(); toast(L.save);
   },
   'price-yes': () => { cancelListening(); V.stopSpeaking(); savePrice(); },
   'use-bill': () => { const p = flow.pending; cancelListening(); V.stopSpeaking(); p.amount = p.bill.total; p.fromBill = true; p.fixes = []; showConfirm(); },
@@ -2317,11 +2632,10 @@ const actions = {
     S.setShop({ name: shop, latin: shop === s.shop.name ? s.shop.latin : shop, upi: $('#s-upi').value.trim() });
     S.setPref('voiceReplies', $('[data-act="s-voice"]').getAttribute('aria-checked') === 'true');
     S.setPref('consent', $('[data-act="s-consent"]').getAttribute('aria-checked') === 'true');
-    if (flow.settingsLang) S.setPref('lang', flow.settingsLang);
-    flow.settingsLang = null;
-    closeSheet(); render();
+    flow.settingsDraft = null;
+    popView();
+    toast(L.settingsSaved);
   },
-  's-reset': () => { if (confirm(L.resetConfirm)) { S.resetDemo(); closeSheet(); ui.view = 'home'; render(); } }
 };
 
 function saveUpi() { const i = $('#upi'); if (i) S.setShop({ upi: i.value.trim() }); }
@@ -2336,6 +2650,7 @@ document.addEventListener('click', ev => {
 
 document.addEventListener('submit', ev => {
   if (ev.target.dataset.form === 'login') { ev.preventDefault(); submitLogin(ev.target); return; }
+  if (ev.target.dataset.form === 'change-pin') { ev.preventDefault(); submitChangePin(ev.target); return; }
   if (ev.target.dataset.form === 'type') { ev.preventDefault(); submitTyped($('#type-in').value); }
 });
 
@@ -2364,7 +2679,7 @@ document.addEventListener('keydown', ev => {
     if ($('#listen').classList.contains('on')) { cancelListening(); hideListen(); }
     else closeSheet();
   }
-  // Hold Space to talk (desktop demo)
+  // Hold Space to talk (desktop)
   if (ev.code === 'Space' && !ev.repeat && !flow.sheet && S.get().lang && !/INPUT|TEXTAREA|BUTTON/.test(document.activeElement.tagName) && !$('#listen').classList.contains('on')) {
     ev.preventDefault(); holding = true; downAt = Date.now(); startCommand();
   }
@@ -2386,16 +2701,55 @@ document.addEventListener('pointerup', release);
 document.addEventListener('pointercancel', release);
 document.addEventListener('contextmenu', ev => { if (ev.target.closest('#mic')) ev.preventDefault(); });
 
+// ---------------------------------------------------------------- theme
+// 'system' follows the phone's dark-mode setting; 'light' / 'dark' are chosen in Settings.
+const darkQuery = window.matchMedia ? window.matchMedia('(prefers-color-scheme: dark)') : null;
+const themePref = () => S.get().theme || 'system';
+const isDark = () => document.documentElement.dataset.theme === 'dark';
+function applyTheme() {
+  const t = themePref();
+  const dark = t === 'dark' || (t === 'system' && !!(darkQuery && darkQuery.matches));
+  document.documentElement.dataset.theme = dark ? 'dark' : 'light';
+  const meta = document.querySelector('meta[name="theme-color"]');
+  if (meta) meta.setAttribute('content', dark ? '#15161A' : '#F7F5F0');
+}
+function setTheme(v) { S.setPref('theme', v); applyTheme(); }
+if (darkQuery && darkQuery.addEventListener) darkQuery.addEventListener('change', () => { applyTheme(); });
+
+// ---------------------------------------------------------------- back button
+// Android Back climbs one level at a time: open sheet -> screen -> home. From home it leaves the app.
+// Only the native build has the App plugin; in a browser the Back button is the browser's own.
+function goBack() {
+  if (flow.sheet) { closeSheet(); return true; }
+  if (role() === 'customer' && ui.portal && ui.portal.open) { ui.portal.open = null; ui.portal.detail = null; render(); window.scrollTo({ top: 0 }); return true; }
+  if (role() === 'shopkeeper' && (ui.view !== 'home' || ui.hist.length)) { popView(); return true; }
+  return false;
+}
+function setupBackButton() {
+  const AppPlugin = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.App;
+  if (!AppPlugin || !AppPlugin.addListener) return;
+  AppPlugin.addListener('backButton', () => { if (!goBack()) AppPlugin.exitApp(); });
+}
+
 // ---------------------------------------------------------------- boot
 const params = new URLSearchParams(location.search);
 S.load();
+// Demo mode is gone: a demo session and its demo ledger left by an older version are removed here.
+const oldSess = API.session();
+if (oldSess && oldSess.user && oldSess.user.local) { API.setSession(null); S.replaceState({}, null); }
 const bootSess = API.session();
-if (params.has('reset') && bootSess && bootSess.shop && bootSess.shop.demo && S.get().shopId === bootSess.shop.id && !API.expired(bootSess)) S.resetDemo();
 API.whenLoggedOut(() => { if (!flow.sheet) render(); });
 setInterval(() => { if (role() && API.expired() && navigator.onLine && !flow.sheet && $('#listen').hidden) render(); }, 60000);
 syncCatalog();
 if (params.get('lang') && LANGS[params.get('lang')]) S.setPref('lang', params.get('lang'));
+applyTheme();
+setupBackButton();
 render();
+// Check the stored login with the server once per start: a disabled account or a PIN
+// changed on another phone ends here, not at the next backup. Offline, nothing happens.
+if (bootSess && !bootSess.user.local && navigator.onLine && !API.expired(bootSess)) {
+  API.refreshMe().then(changed => { if (changed && !flow.sheet) render(); }, () => {});
+}
 
 if ('serviceWorker' in navigator && location.protocol !== 'file:') {
   window.addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));

@@ -6,7 +6,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { parseCommand } from '../app/js/parser.js';
-import { CUSTOMERS } from '../app/js/data.js';
+import { CUSTOMERS } from './fixtures.mjs';
 
 const CASES = [
   // ---- plain English
