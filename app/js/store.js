@@ -201,8 +201,23 @@ export function adjustStock(delta, sign) {
   }
   persist();
 }
-/** Set an item's stock to an exact quantity (starts tracking it). */
-export function setStock(id, qty) { const s = get(); s.stock[id] = r3(Math.max(0, Number(qty) || 0)); persist(); }
+/** Set a count: setStock(id, qty), or setStock({ id: qty, ... }) for several at once.
+ * A missing or non-number qty stops counting that item. Map form returns the counts before, for undo. */
+export function setStock(a, b) {
+  const s = get();
+  if (a && typeof a === 'object') {
+    const prev = {};
+    for (const [id, q] of Object.entries(a)) {
+      prev[id] = s.stock[id];
+      if (q === undefined || q === null || Number.isNaN(q)) delete s.stock[id]; else s.stock[id] = r3(Math.max(0, Number(q) || 0));
+    }
+    persist();
+    return prev;
+  }
+  s.stock[a] = r3(Math.max(0, Number(b) || 0));
+  persist();
+  return undefined;
+}
 /** Stop tracking an item: it keeps its price, but has no stock count. */
 export function untrackStock(id) { const s = get(); delete s.stock[id]; persist(); }
 /** The part of a stock change that applies to tracked items. */

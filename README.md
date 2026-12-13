@@ -75,6 +75,10 @@ Other things you can say:
 | *(speaker button)* Counter mode | Listens for the soundbox hands-free all day, ignores shop talk, and takes "गलत" right after a match as undo |
 | *(after an udhaar entry)* | The customer says "हाँ" in their own voice; the clip stays on the phone with the entry, for any later dispute |
 | 50 पैकेट पारले जी आया · 4 पारले जी नकद | Stock in, and cash sales; udhaar with items takes stock off the shelf too. Low stock is spoken: *"मैगी सिर्फ़ 10 पैकेट बचे हैं, ऑर्डर कर लीजिए"* |
+| 5 मैगी खराब हो गई · 3 पारले जी कम करो · remove 5 maggi | Stock out **without a sale** (damaged, expired, returned to the supplier). Never below zero: taking out more than there is stops at 0 and says how many there were. Nothing goes into anyone's khata |
+| पारले जी का स्टॉक 40 है · मैगी 20 पैकेट बची है · मैगी खत्म हो गई | Sets the exact count after counting the shelf, or marks an item finished. *"क्या मैगी खत्म हो गई?"* only asks; *"खत्म होने वाली है"* changes nothing |
+| नया सामान पोहा 10 किलो आया | A new item learned from the stock that arrived: name, unit and count. Every stock change is said back with an **Undo**, and *"गलती हो गई"* right after it undoes it. All of these work hands-free after *"मुनीम जी"* too |
+| *(bottom bar)* **स्टॉक** | The inventory page: every counted item with − / + and a box to type the count, low and finished items first, "गिनती शुरू करें" for the rest, a form for a new item (name, unit, price, opening count), the price list and the supplier order on WhatsApp. The bottom bar is **लिखकर · स्टॉक · 🎤 · दुकान · हाथ से**; **दुकान** opens the shop profile |
 | सुनीता को 13 मैगी *(12 in stock)* | Never bills more than the shelf holds: bills 12, says *"मैगी स्टॉक में सिर्फ़ 12 पैकेट हैं"*, shows the stock on the card, and − / + let the shopkeeper change the count (capped at the stock). Shared across one sentence, so two customers can't both take the last packets; nothing in stock means nothing saved |
 | कौन सा सामान कम है? · इस हफ़्ते सबसे ज़्यादा क्या बिका? | Low stock with a one-tap WhatsApp order to the supplier; sales trends for today, 7 days and 30 days: most and least sold, cash vs udhaar, top customers, change from the period before |
 | मोहन जी का 24000 उधार | A large or unusual amount gets a second "पक्का?" check |
@@ -126,7 +130,7 @@ mic ──► Web Speech API (hi-IN / mr-IN / en-IN, top 4 guesses)   ◄── 
    api.js ──► Node server (Render) ──► PostgreSQL (Neon): backup, logins, customer app, admin
 ```
 
-The voice understanding runs **on the phone**, with **no AI API**: no per-entry cost, and it keeps working offline. The server only stores and syncs: backup, logins for shopkeepers, customers and the admin, and the shop profile.
+The voice understanding runs **on the phone**, with **no AI API**: no per-entry cost, and it keeps working offline. The server only stores and syncs: backup, logins for shopkeepers, customers and the admin, the shop profile, and whether the shop is online right now.
 
 ## What it depends on
 
@@ -142,7 +146,7 @@ Three kinds of account, all with their own login:
 | Who | Logs in with | Sees |
 |---|---|---|
 | **Shopkeepers** (many) | phone + 4–6 digit PIN, **once a day** (the session ends at midnight, India time) | their own shop: everything above |
-| **Customers** (many) | phone + PIN, after activating with a one-time code from any of their shops | every shop where they owe or have paid, with entries and a UPI pay button |
+| **Customers** (many) | phone + PIN, after activating with a one-time code from any of their shops | every shop where they owe or have paid, with entries and a UPI pay button. A **green dot** next to a shop's name means the shopkeeper is logged in with the app open right now; **red** means not (with the words "दुकान ऑनलाइन" / "दुकान ऑफ़लाइन") |
 | **Admin** (one) | username + password, at `/admin.html` | totals across shops, daily logins, shops; can disable an account or reset a PIN. Customer numbers are masked and no customer ledger is shown |
 
 The phone stays the main copy and keeps working offline. When a shopkeeper is logged in, every change is backed up to the server a moment later, and logging in on a new phone brings the ledger back. One phone never uploads one shop's ledger into another shop's account, and logging out clears the shop from the phone.
@@ -159,7 +163,7 @@ cd server && npm install
 cp .env.example .env          # set ADMIN_USERNAME and a long ADMIN_PASSWORD
 npm run migrate               # creates the tables and the admin account
 SEED_DEMO=true npm start      # http://localhost:8787 (app + API); demo shop 9000000001, customer 9000000002, PIN 1234
-npm test                      # 12 API tests against the database
+npm test                      # 13 API tests against the database
 ```
 
 **API reference, with request and response examples:** [docs/API.md](docs/API.md). Every route is in [server/src/routes.js](server/src/routes.js): `/api/auth/*` (register, login, logout, change PIN), `/api/shop/*` (ledger sync, shop profile, customers, invites, entries, items and prices, stock, cash sales, reminders, UPI matching, unmatched payments, summary, trends), `/api/me/*` (the customer's shops) and `/api/admin/*` (stats, shops, logins, users).
@@ -170,7 +174,7 @@ npm test                      # 12 API tests against the database
 node --test tests/parser.test.mjs tests/offscript.test.mjs
 ```
 
-There are 47 tests, including **177 off-script sentences** (plain English, messy Hinglish, fillers, wrong word order, unknown names, small talk) in [tests/offscript.test.mjs](tests/offscript.test.mjs). The other 46 cover Hindi, Marathi, Hinglish and English sentences: number words, two customers with the same name, full names and surnames, the "मुनीम जी" wake word, quantities vs amounts, payment vs credit, self-corrections, several entries in one sentence, "who owes the most", items, quantities and prices, UPI soundbox matching, stock and sales trends, yes/no replies and the demo data. The server has 12 API tests against a real database (`cd server && npm test`). CI also builds the Docker image and checks that it serves the app.
+There are 48 tests, including **177 off-script sentences** (plain English, messy Hinglish, fillers, wrong word order, unknown names, small talk) in [tests/offscript.test.mjs](tests/offscript.test.mjs). The other 47 cover Hindi, Marathi, Hinglish and English sentences: number words, two customers with the same name, full names and surnames, the "मुनीम जी" wake word, quantities vs amounts, payment vs credit, self-corrections, several entries in one sentence, "who owes the most", items, quantities and prices, UPI soundbox matching, inventory by voice (stock in and out, setting a count, finished items, new items, never a person), stock and sales trends, yes/no replies and the demo data. The server has 13 API tests against a real database (`cd server && npm test`). CI also builds the Docker image and checks that it serves the app.
 
 ## Project layout
 

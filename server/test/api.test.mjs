@@ -279,3 +279,39 @@ test('the shop profile: logo, shop-front photo, address and map, seen by its cus
   assert.equal(rm.body.lat, null);
   assert.equal(rm.body.photo, photo);
 });
+
+test('the shop shows online to its customers while the owner is logged in, offline after logout', async () => {
+  const a = await shopkeeper('Online Shop');
+  const custPhone = phone();
+  created.push(custPhone);
+  const c = await call('POST', '/api/shop/customers', { name: 'Sita', phone: custPhone }, a.token);
+  await call('POST', '/api/shop/entries', { customerId: c.body.id, type: 'credit', amount: 90 }, a.token);
+  const inv = await call('POST', `/api/shop/customers/${c.body.id}/invite`, null, a.token);
+  const reg = await call('POST', '/api/auth/customer/register', { phone: custPhone, pin: '5555', code: inv.body.code });
+  const shopOnline = async () => (await call('GET', '/api/me/shops', null, reg.body.token)).body.shops[0].online;
+  // just logged in: online, in the list and on the shop's page
+  assert.equal(await shopOnline(), true, 'online right after the owner logs in');
+  const id = a.body.shop.id;
+  assert.equal((await call('GET', `/api/me/shops/${id}`, null, reg.body.token)).body.shop.online, true);
+  // the app checks in; only the shopkeeper can
+  assert.equal((await call('POST', '/api/shop/ping', null, a.token)).status, 200);
+  assert.equal((await call('POST', '/api/shop/ping', null, reg.body.token)).status, 403);
+  assert.equal((await call('POST', '/api/shop/ping')).status, 401);
+  // no check-in for over 3 minutes (the app was closed): offline
+  await q("update shops set seen_at = now() - interval '4 minutes' where id = $1", [id]);
+  assert.equal(await shopOnline(), false, 'offline when the app has not checked in for 3 minutes');
+  await call('POST', '/api/shop/ping', null, a.token);
+  assert.equal(await shopOnline(), true, 'back online on the next check-in');
+  // logged in on a second phone: logging out of one keeps the shop online
+  const second = await call('POST', '/api/auth/shopkeeper/login', { phone: a.phone, pin: '4321' });
+  await call('POST', '/api/auth/logout', null, a.token);
+  assert.equal(await shopOnline(), true, 'still logged in on the other phone');
+  // the last logout: offline at once
+  await call('POST', '/api/auth/logout', null, second.body.token);
+  assert.equal(await shopOnline(), false, 'offline as soon as the owner logs out');
+  // a customer logging out never changes the shop's status
+  await call('POST', '/api/auth/shopkeeper/login', { phone: a.phone, pin: '4321' });
+  const cl = await call('POST', '/api/auth/customer/login', { phone: custPhone, pin: '5555' });
+  await call('POST', '/api/auth/logout', null, cl.body.token);
+  assert.equal(await shopOnline(), true);
+});
