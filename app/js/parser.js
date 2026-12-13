@@ -131,6 +131,7 @@ const PAGEW = {
   profile: set(['profile', 'प्रोफ़ाइल', 'प्रोफाइल', 'प्रोफाईल', 'प्रोफ़ाईल', 'logo', 'लोगो', 'jankari', 'जानकारी', 'mahiti', 'माहिती', 'details', 'pata', 'पता', 'address', 'एड्रेस']),
   inventory: set(['stock', 'स्टॉक', 'स्टाक', 'inventory', 'इन्वेंटरी', 'इनवेंटरी', 'godam', 'गोदाम', 'saman', 'samaan', 'सामान', 'maal', 'माल']),
   dues: set(['udhaarwale', 'udharwale', 'उधारवाले', 'bakidar', 'बाकीदार', 'baki', 'बाकी', 'udhaar', 'udhar', 'उधार', 'dues', 'due', 'बकाया', 'bakaya', 'reminder', 'रिमाइंडर']),
+  orders: set(['order', 'orders', 'ऑर्डर', 'आर्डर', 'ऑर्डर्स', 'आर्डर्स', 'ऑडर', 'feedback', 'फीडबैक', 'फ़ीडबैक', 'shikayat', 'शिकायत', 'शिकायतें', 'तक्रार']),
   home: set(['home', 'होम', 'mukhya', 'मुख्य', 'main', 'वापस', 'wapas', 'vapas', 'back', 'शुरुआत'])
 };
 const SHOPW = set(['dukaan', 'dukan', 'दुकान', 'shop', 'store']);
@@ -709,7 +710,7 @@ function parseSimple(text, customers) {
   if (!groups.length && !has(PAYMENT) && !has(REMIND)) {
     if ((customer || match.candidates.length > 1) && opens && (has(KHATAW) || words <= 2) && !lines.length) pageTo = 'customer';
     else if (noPerson && !known.length) {
-      const pg = ['settings', 'profile', 'inventory', 'dues', 'home'].find(k => has(PAGEW[k]));
+      const pg = ['settings', 'profile', 'orders', 'inventory', 'dues', 'home'].find(k => has(PAGEW[k]));
       if (pg && (opens || words <= 1) && !(pg === 'dues' && !opens)) pageTo = pg;
       else if (!pg && opens && has(SHOPW)) pageTo = 'profile';
     }

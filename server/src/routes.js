@@ -160,7 +160,7 @@ api.patch('/api/shop', async ctx => {
 const LOGO_MAX = 120 * 1024, PHOTO_MAX = 700 * 1024; // characters of data URL
 const IMAGE = /^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/;
 const profileOf = s => ({ address: s.address || '', lat: s.lat ?? null, lng: s.lng ?? null, logo: s.logo || null, photo: s.photo || null,
-  updatedAt: s.profile_at || null });
+  hours: s.hours || '', updatedAt: s.profile_at || null });
 function image(v, max, field) {
   if (v === undefined) return undefined;
   if (v === null || v === '') return null;
@@ -170,7 +170,7 @@ function image(v, max, field) {
 }
 api.get('/api/shop/profile', async ctx => {
   const shop = await shopCtx(ctx, { query: q });
-  const r = await q('select address, lat, lng, logo, photo, profile_at from shops where id = $1', [shop.id]);
+  const r = await q('select address, lat, lng, logo, photo, hours, profile_at from shops where id = $1', [shop.id]);
   return profileOf(r.rows[0]);
 });
 api.put('/api/shop/profile', async ctx => {
@@ -187,9 +187,10 @@ api.put('/api/shop/profile', async ctx => {
   const put = (col, v) => { if (v !== undefined) { vals.push(v); sets.push(`${col} = $${vals.length}`); } };
   put('logo', logo); put('photo', photo);
   if (b.address !== undefined) put('address', String(b.address || '').trim().slice(0, 300));
+  if (b.hours !== undefined) put('hours', String(b.hours || '').trim().slice(0, 80));
   if (lat !== undefined) { put('lat', lat); put('lng', lng); }
   sets.push('profile_at = now()');
-  const r = await q(`update shops set ${sets.join(', ')} where id = $1 returning address, lat, lng, logo, photo, profile_at`, vals);
+  const r = await q(`update shops set ${sets.join(', ')} where id = $1 returning address, lat, lng, logo, photo, hours, profile_at`, vals);
   return profileOf(r.rows[0]);
 });
 
@@ -511,23 +512,142 @@ api.get('/api/me/shops', async ctx => {
       coalesce(sum(e.amount) filter (where e.type = 'payment'), 0) as paid, max(e.at) as last_at
     from customers cu join shops s on s.id = cu.shop_id left join entries e on e.customer_id = cu.id
     where cu.phone = $1 group by s.id order by balance desc`, [ctx.user.phone]);
+  // since when the udhaar is due at each shop (the balance last went from clear to owing), and any promised date
+  const ents = await q(`select cu.shop_id, e.type, e.amount, e.at from entries e join customers cu on cu.id = e.customer_id
+    where cu.phone = $1 order by e.at`, [ctx.user.phone]);
+  const since = {}, run = {};
+  for (const x of ents.rows) {
+    const before = run[x.shop_id] || 0;
+    run[x.shop_id] = money(before + (x.type === 'credit' ? x.amount : -x.amount));
+    if (before <= 0 && run[x.shop_id] > 0) since[x.shop_id] = x.at;
+    if (run[x.shop_id] <= 0) delete since[x.shop_id];
+  }
+  const prom = await q("select distinct on (shop_id) shop_id, due_date, amount from cust_notes where phone = $1 and kind = 'promise' and status = 'open' order by shop_id, created_at desc", [ctx.user.phone]);
+  const promise = Object.fromEntries(prom.rows.map(x => [x.shop_id, { dueDate: x.due_date, amount: x.amount === null ? null : money(x.amount) }]));
   const shops = r.rows.map(x => ({ id: x.id, name: x.name, latin: x.latin, upi: x.upi || null, logo: x.logo || null, address: x.address || '',
-    balance: money(x.balance), paid: money(x.paid), lastAt: x.last_at, online: !!x.online, seenAt: x.seen_at }));
+    balance: money(x.balance), paid: money(x.paid), lastAt: x.last_at, online: !!x.online, seenAt: x.seen_at,
+    dueSince: since[x.id] || null, promise: promise[x.id] || null }));
   return { shops, totalDue: money(shops.reduce((a, s) => a + Math.max(0, s.balance), 0)) };
 });
 api.get('/api/me/shops/:shopId', async ctx => {
   role('customer')(ctx);
   if (!/^[0-9a-f-]{36}$/i.test(ctx.params.shopId)) throw notFound('no_shop');
-  const shop = (await q(`select s.id, s.name, s.latin, s.upi, s.logo, s.photo, s.address, s.lat, s.lng, ${ONLINE_SQL} as online, s.seen_at
+  const shop = (await q(`select s.id, s.name, s.latin, s.upi, s.logo, s.photo, s.address, s.lat, s.lng, s.hours, ${ONLINE_SQL} as online, s.seen_at
     from shops s where s.id = $1`, [ctx.params.shopId])).rows[0];
   if (!shop) throw notFound('no_shop');
   const e = await q(`select e.client_id, e.type, e.amount, e.items, e.lines, e.at from entries e join customers cu on cu.id = e.customer_id
     where cu.shop_id = $1 and cu.phone = $2 order by e.at desc limit 200`, [shop.id, ctx.user.phone]);
   if (!e.rows.length && !(await q('select 1 from customers where shop_id = $1 and phone = $2', [shop.id, ctx.user.phone])).rows[0]) throw notFound('no_shop');
   const balance = e.rows.reduce((a, x) => a + (x.type === 'credit' ? x.amount : -x.amount), 0);
+  const orders = await q('select * from orders where shop_id = $1 and phone = $2 order by created_at desc limit 20', [shop.id, ctx.user.phone]);
+  const notes = await q('select * from cust_notes where shop_id = $1 and phone = $2 order by created_at desc limit 30', [shop.id, ctx.user.phone]);
   return { shop: { id: shop.id, name: shop.name, latin: shop.latin, upi: shop.upi || null, logo: shop.logo || null, photo: shop.photo || null,
-    address: shop.address || '', lat: shop.lat ?? null, lng: shop.lng ?? null, online: !!shop.online, seenAt: shop.seen_at }, balance: money(balance),
-    entries: e.rows.map(x => ({ id: x.client_id, type: x.type, amount: x.amount, items: x.items, lines: x.lines, at: x.at })) };
+    address: shop.address || '', lat: shop.lat ?? null, lng: shop.lng ?? null, hours: shop.hours || '', online: !!shop.online, seenAt: shop.seen_at }, balance: money(balance),
+    entries: e.rows.map(x => ({ id: x.client_id, type: x.type, amount: x.amount, items: x.items, lines: x.lines, at: x.at })),
+    orders: orders.rows.map(orderOut), notes: notes.rows.map(noteOut) };
+});
+
+// ---------------------------------------------------------------- the customer talks to the shop: orders and notes
+const orderOut = o => ({ id: o.id, text: o.text, status: o.status, total: o.total === null ? null : money(o.total), entryId: o.entry_client_id || null,
+  reason: o.reason || '', received: o.received, feedback: o.feedback || '', createdAt: o.created_at, decidedAt: o.decided_at, receivedAt: o.received_at,
+  customerName: o.customer_name || '', ...(o.cid !== undefined ? { customerId: o.cid } : {}) });
+const noteOut = n => ({ id: n.id, kind: n.kind, entryId: n.entry_client_id || null, amount: n.amount === null ? null : money(n.amount),
+  dueDate: n.due_date || null, note: n.note || '', status: n.status, createdAt: n.created_at,
+  doneAt: n.done_at, customerName: n.customer_name || '', ...(n.cid !== undefined ? { customerId: n.cid } : {}) });
+const UUID = /^[0-9a-f-]{36}$/i;
+/** The customer's record at this shop (by their phone), or 404. */
+async function myCustomer(ctx, shopId) {
+  role('customer')(ctx);
+  if (!UUID.test(String(shopId))) throw notFound('no_shop');
+  const cu = (await q('select client_id, name from customers where shop_id = $1 and phone = $2 limit 1', [shopId, ctx.user.phone])).rows[0];
+  if (!cu) throw notFound('no_shop');
+  return cu;
+}
+const text300 = v => String(v || '').replace(/\s+/g, ' ').trim().slice(0, 300);
+
+api.post('/api/me/shops/:shopId/orders', async ctx => {
+  const cu = await myCustomer(ctx, ctx.params.shopId);
+  const text = text300(ctx.body && ctx.body.text);
+  need(text.length >= 2);
+  const open = (await q("select count(*)::int as n from orders where shop_id = $1 and phone = $2 and status = 'new'", [ctx.params.shopId, ctx.user.phone])).rows[0].n;
+  if (open >= 5) throw new HttpError(429, 'too_many_orders', 'Five orders are already waiting for the shop');
+  const r = await q('insert into orders (shop_id, phone, customer_name, text) values ($1, $2, $3, $4) returning *', [ctx.params.shopId, ctx.user.phone, cu.name, text]);
+  ctx.status = 201;
+  return { order: orderOut(r.rows[0]) };
+});
+api.post('/api/me/orders/:id/cancel', async ctx => {
+  role('customer')(ctx);
+  if (!UUID.test(ctx.params.id)) throw notFound('no_order');
+  const r = await q("update orders set status = 'cancelled', decided_at = now() where id = $1 and phone = $2 and status = 'new' returning *", [ctx.params.id, ctx.user.phone]);
+  if (!r.rows[0]) throw notFound('no_order');
+  return { order: orderOut(r.rows[0]) };
+});
+api.post('/api/me/orders/:id/received', async ctx => {
+  role('customer')(ctx);
+  if (!UUID.test(ctx.params.id)) throw notFound('no_order');
+  const b = ctx.body || {};
+  need(typeof b.received === 'boolean');
+  const r = await q(`update orders set received = $3, feedback = $4, received_at = now() where id = $1 and phone = $2 and status = 'accepted' returning *`,
+    [ctx.params.id, ctx.user.phone, b.received, text300(b.feedback)]);
+  if (!r.rows[0]) throw notFound('no_order');
+  return { order: orderOut(r.rows[0]) };
+});
+api.post('/api/me/shops/:shopId/notes', async ctx => {
+  const cu = await myCustomer(ctx, ctx.params.shopId);
+  const b = ctx.body || {};
+  need(['wrong', 'paid', 'promise'].includes(b.kind));
+  const amount = b.amount === undefined || b.amount === null || b.amount === '' ? null : Number(b.amount);
+  if (amount !== null) need(Number.isFinite(amount) && amount > 0 && amount < 1e7);
+  let due = null;
+  if (b.kind === 'promise') {
+    need(/^\d{4}-\d{2}-\d{2}$/.test(String(b.dueDate || '')));
+    due = String(b.dueDate);
+    const days = (new Date(due + 'T00:00:00Z') - new Date(new Date().toISOString().slice(0, 10) + 'T00:00:00Z')) / 86400000;
+    need(days >= -1 && days <= 91); // a day of slack either way: the phone's date is local, the server's is UTC
+  }
+  if (b.kind === 'wrong') need(typeof b.entryId === 'string' && b.entryId.length > 0 && b.entryId.length <= 64);
+  if (b.kind === 'wrong' && !(await q('select 1 from entries e join customers cu on cu.id = e.customer_id where cu.shop_id = $1 and cu.phone = $2 and e.client_id = $3 limit 1',
+    [ctx.params.shopId, ctx.user.phone, b.entryId])).rows[0]) throw notFound('no_entry');
+  if (b.kind === 'paid') need(amount !== null);
+  const open = (await q("select count(*)::int as n from cust_notes where shop_id = $1 and phone = $2 and status = 'open'", [ctx.params.shopId, ctx.user.phone])).rows[0].n;
+  if (open >= 20) throw new HttpError(429, 'too_many_notes');
+  // a new promise replaces the one before it
+  if (b.kind === 'promise') await q("update cust_notes set status = 'done', done_at = now() where shop_id = $1 and phone = $2 and kind = 'promise' and status = 'open'", [ctx.params.shopId, ctx.user.phone]);
+  const r = await q(`insert into cust_notes (shop_id, phone, customer_name, kind, entry_client_id, amount, due_date, note) values ($1, $2, $3, $4, $5, $6, $7, $8) returning *`,
+    [ctx.params.shopId, ctx.user.phone, cu.name, b.kind, b.kind === 'wrong' ? b.entryId : null, amount, due, text300(b.note)]);
+  ctx.status = 201;
+  return { note: noteOut(r.rows[0]) };
+});
+
+// The shop's inbox: orders and what customers said, with the customer's current id in the khata.
+const CID_SQL = '(select cu.client_id from customers cu where cu.shop_id = x.shop_id and cu.phone = x.phone limit 1) as cid';
+api.get('/api/shop/inbox', async ctx => {
+  const shop = sessionShop(ctx);
+  const orders = await q(`select x.*, ${CID_SQL} from orders x where x.shop_id = $1 and (x.status = 'new' or x.created_at > now() - interval '30 days')
+    order by x.created_at desc limit 60`, [shop.id]);
+  const notes = await q(`select x.*, ${CID_SQL} from cust_notes x where x.shop_id = $1 and (x.status = 'open' or x.created_at > now() - interval '30 days')
+    order by x.created_at desc limit 60`, [shop.id]);
+  return { orders: orders.rows.map(orderOut), notes: notes.rows.map(noteOut) };
+});
+api.post('/api/shop/orders/:id/decide', async ctx => {
+  const shop = sessionShop(ctx);
+  if (!UUID.test(ctx.params.id)) throw notFound('no_order');
+  const b = ctx.body || {};
+  need(typeof b.accept === 'boolean');
+  const total = b.total === undefined || b.total === null ? null : Number(b.total);
+  if (b.accept) need(total !== null && Number.isFinite(total) && total >= 0 && total < 1e7);
+  const r = await q(`update orders set status = $3, total = $4, entry_client_id = $5, reason = $6, decided_at = now()
+    where id = $1 and shop_id = $2 and status = 'new' returning *`,
+    [ctx.params.id, shop.id, b.accept ? 'accepted' : 'declined', b.accept ? total : null, b.accept && b.entryId ? String(b.entryId).slice(0, 64) : null, text300(b.reason)]);
+  if (!r.rows[0]) throw notFound('no_order');
+  return { order: orderOut(r.rows[0]) };
+});
+api.post('/api/shop/notes/:id/done', async ctx => {
+  const shop = sessionShop(ctx);
+  if (!UUID.test(ctx.params.id)) throw notFound('no_note');
+  const r = await q("update cust_notes set status = 'done', done_at = now() where id = $1 and shop_id = $2 returning *", [ctx.params.id, shop.id]);
+  if (!r.rows[0]) throw notFound('no_note');
+  return { note: noteOut(r.rows[0]) };
 });
 
 // ================================================================ admin

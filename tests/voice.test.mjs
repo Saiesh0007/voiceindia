@@ -77,7 +77,8 @@ test('opening a screen by voice', () => {
     profile: ['दुकान की प्रोफ़ाइल खोलो', 'प्रोफाइल दिखाओ', 'open profile', 'मेरी दुकान दिखाओ', 'दुकानाची माहिती दाखवा', 'दुकान का पता दिखाओ'],
     settings: ['सेटिंग्स खोलो', 'settings'],
     dues: ['उधार वाले दिखाओ', 'बाकी दिखाओ'],
-    home: ['होम पर जाओ', 'go back home']
+    home: ['होम पर जाओ', 'go back home'],
+    orders: ['ऑर्डर दिखाओ', 'नए ऑर्डर खोलो', 'show orders', 'ऑर्डर उघडा', 'फीडबैक दिखाओ', 'ऑर्डर']
   };
   for (const [page, list] of Object.entries(cases)) for (const t of list) {
     const r = p(t);
@@ -87,6 +88,8 @@ test('opening a screen by voice', () => {
   }
   for (const t of ['सुनीता का खाता खोलो', 'रमेश का खाता दिखाओ']) assert.equal(p(t).intent, 'check_balance', t);
   // and nothing else changes
+  // an order said for a customer is still an entry, never the orders page
+  assert.equal(p('सुनीता ने 5 पैकेट केचप ऑर्डर किया').intent, 'add_credit');
   assert.equal(p('बिक्री दिखाओ').intent, 'sales_trend');
   assert.equal(p('sales report').intent, 'sales_trend');
   assert.equal(p('आज का हिसाब').intent, 'daily_summary');

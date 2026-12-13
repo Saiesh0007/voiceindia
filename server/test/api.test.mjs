@@ -239,7 +239,7 @@ test('the shop profile: logo, shop-front photo, address and map, seen by its cus
   const a = await shopkeeper('Profile Shop');
   const empty = await call('GET', '/api/shop/profile', null, a.token);
   assert.equal(empty.status, 200);
-  assert.deepEqual({ ...empty.body, updatedAt: null }, { address: '', lat: null, lng: null, logo: null, photo: null, updatedAt: null });
+  assert.deepEqual({ ...empty.body, updatedAt: null }, { address: '', hours: '', lat: null, lng: null, logo: null, photo: null, updatedAt: null });
   const logo = 'data:image/jpeg;base64,' + 'A'.repeat(2000);
   const photo = 'data:image/jpeg;base64,' + 'B'.repeat(20000);
   const put = await call('PUT', '/api/shop/profile', { logo, photo, address: ' Shop 4, MG Road, Electronic City ', lat: 12.8452, lng: 77.6602 }, a.token);
@@ -314,4 +314,74 @@ test('the shop shows online to its customers while the owner is logged in, offli
   const cl = await call('POST', '/api/auth/customer/login', { phone: custPhone, pin: '5555' });
   await call('POST', '/api/auth/logout', null, cl.body.token);
   assert.equal(await shopOnline(), true);
+});
+
+test('the customer orders, the shop accepts or declines, the customer says it arrived; notes to the shop', async () => {
+  const a = await shopkeeper('Order Shop');
+  const custPhone = phone();
+  created.push(custPhone);
+  const c = await call('POST', '/api/shop/customers', { name: 'Geeta', phone: custPhone }, a.token);
+  const ent = await call('POST', '/api/shop/entries', { customerId: c.body.id, type: 'credit', amount: 300 }, a.token);
+  const inv = await call('POST', `/api/shop/customers/${c.body.id}/invite`, null, a.token);
+  const reg = await call('POST', '/api/auth/customer/register', { phone: custPhone, pin: '5555', code: inv.body.code });
+  const ct = reg.body.token, shopId = a.body.shop.id;
+  // order
+  assert.equal((await call('POST', `/api/me/shops/${shopId}/orders`, { text: '' }, ct)).status, 400, 'an empty order is refused');
+  const o = await call('POST', `/api/me/shops/${shopId}/orders`, { text: '4 पारले जी, 2 मैगी' }, ct);
+  assert.equal(o.status, 201, JSON.stringify(o.body));
+  assert.equal(o.body.order.status, 'new');
+  assert.equal((await call('POST', `/api/me/shops/${shopId}/orders`, { text: 'x y' }, a.token)).status, 403, 'only customers order');
+  // the shop's inbox, with the customer's id in the khata
+  const inbox = (await call('GET', '/api/shop/inbox', null, a.token)).body;
+  assert.equal(inbox.orders.length, 1);
+  assert.equal(inbox.orders[0].customerId, c.body.id);
+  assert.equal(inbox.orders[0].customerName, 'Geeta');
+  assert.equal((await call('GET', '/api/shop/inbox', null, ct)).status, 403);
+  // accept: needs a total
+  assert.equal((await call('POST', `/api/shop/orders/${o.body.order.id}/decide`, { accept: true }, a.token)).status, 400);
+  const acc = await call('POST', `/api/shop/orders/${o.body.order.id}/decide`, { accept: true, total: 70, entryId: 'e99' }, a.token);
+  assert.equal(acc.status, 200, JSON.stringify(acc.body));
+  assert.equal(acc.body.order.status, 'accepted');
+  assert.equal(acc.body.order.total, 70);
+  assert.equal((await call('POST', `/api/shop/orders/${o.body.order.id}/decide`, { accept: false }, a.token)).status, 404, 'decided once');
+  // received, with feedback; seen by the shop
+  const got = await call('POST', `/api/me/orders/${o.body.order.id}/received`, { received: true, feedback: 'सब ठीक मिला' }, ct);
+  assert.equal(got.status, 200);
+  assert.equal(got.body.order.received, true);
+  const after = (await call('GET', '/api/shop/inbox', null, a.token)).body.orders[0];
+  assert.equal(after.received, true);
+  assert.equal(after.feedback, 'सब ठीक मिला');
+  // a second order is declined; a third is cancelled by the customer
+  const o2 = (await call('POST', `/api/me/shops/${shopId}/orders`, { text: '1 किलो चीनी' }, ct)).body.order;
+  const dec = await call('POST', `/api/shop/orders/${o2.id}/decide`, { accept: false, reason: 'चीनी खत्म' }, a.token);
+  assert.equal(dec.body.order.status, 'declined');
+  assert.equal((await call('POST', `/api/me/orders/${o2.id}/received`, { received: true }, ct)).status, 404, 'only an accepted order can be received');
+  const o3 = (await call('POST', `/api/me/shops/${shopId}/orders`, { text: '2 साबुन' }, ct)).body.order;
+  assert.equal((await call('POST', `/api/me/orders/${o3.id}/cancel`, null, ct)).body.order.status, 'cancelled');
+  // notes: wrong entry, paid, promise (a new promise replaces the old)
+  assert.equal((await call('POST', `/api/me/shops/${shopId}/notes`, { kind: 'wrong' }, ct)).status, 400, 'which entry?');
+  assert.equal((await call('POST', `/api/me/shops/${shopId}/notes`, { kind: 'wrong', entryId: 'e-not-mine', note: 'x' }, ct)).status, 404, 'only an entry of their own');
+  const w = await call('POST', `/api/me/shops/${shopId}/notes`, { kind: 'wrong', entryId: ent.body.id, note: 'मैंने यह नहीं लिया' }, ct);
+  assert.equal(w.status, 201);
+  assert.equal((await call('POST', `/api/me/shops/${shopId}/notes`, { kind: 'paid', amount: 300, note: 'UPI' }, ct)).status, 201);
+  const today = new Date().toISOString().slice(0, 10);
+  const later = new Date(Date.now() + 5 * 86400000).toISOString().slice(0, 10);
+  assert.equal((await call('POST', `/api/me/shops/${shopId}/notes`, { kind: 'promise', dueDate: '2001-01-01' }, ct)).status, 400, 'not in the past');
+  await call('POST', `/api/me/shops/${shopId}/notes`, { kind: 'promise', dueDate: today }, ct);
+  const p2 = await call('POST', `/api/me/shops/${shopId}/notes`, { kind: 'promise', dueDate: later, amount: 300 }, ct);
+  assert.equal(p2.body.note.dueDate, later);
+  const list = (await call('GET', '/api/me/shops', null, ct)).body.shops[0];
+  assert.deepEqual(list.promise, { dueDate: later, amount: 300 });
+  assert.ok(list.dueSince, 'since when it is due');
+  const notes = (await call('GET', '/api/shop/inbox', null, a.token)).body.notes;
+  assert.equal(notes.filter(n => n.kind === 'promise' && n.status === 'open').length, 1, 'only the latest promise is open');
+  assert.equal(notes.find(n => n.kind === 'wrong').customerId, c.body.id);
+  const done = await call('POST', `/api/shop/notes/${w.body.note.id}/done`, null, a.token);
+  assert.equal(done.body.note.status, 'done');
+  // the customer sees it all on the shop's page; hours from the profile
+  await call('PUT', '/api/shop/profile', { hours: 'सुबह 8 से रात 10' }, a.token);
+  const d = (await call('GET', `/api/me/shops/${shopId}`, null, ct)).body;
+  assert.equal(d.shop.hours, 'सुबह 8 से रात 10');
+  assert.equal(d.orders.length, 3);
+  assert.equal(d.notes.find(n => n.kind === 'wrong').status, 'done');
 });

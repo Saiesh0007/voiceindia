@@ -153,12 +153,12 @@ All under `/shop`. Each route needs a **shopkeeper** token and only ever touches
 
 | Method & path | Body | Returns |
 |---|---|---|
-| `GET /shop/profile` | (none) | `{ "address", "lat", "lng", "logo", "photo", "updatedAt" }`; unset fields are `""` or `null` |
-| `PUT /shop/profile` | any of `{ "logo", "photo", "address", "lat", "lng" }` | the whole profile, as above |
+| `GET /shop/profile` | (none) | `{ "address", "hours", "lat", "lng", "logo", "photo", "updatedAt" }`; unset fields are `""` or `null` |
+| `PUT /shop/profile` | any of `{ "logo", "photo", "address", "hours", "lat", "lng" }` | the whole profile, as above |
 
 - `logo` and `photo` are **data URLs** of a JPEG, PNG or WebP image (`data:image/jpeg;base64,…`). Shrink them on the phone first; the web app makes a 256 × 256 px logo (about 20 KB) and a photo at most 1280 px wide (about 150 KB). The server refuses a logo over 120 KB and a photo over 700 KB of data URL (`413 image_too_large`), and anything that isn't an image (`400 bad_image`).
 - Send only the fields that change; the rest stay. `null` removes a field. `"lat": null, "lng": null` removes the location; otherwise both must be valid numbers (`400 bad_location`).
-- `address` is free text, at most 300 characters.
+- `address` is free text, at most 300 characters. `hours` is free text, at most 80 ("सुबह 8 से रात 10, रविवार बंद"); customers see it next to the online dot.
 - In Flutter: `image_picker` for the photo, the `image` package to crop and shrink it, `geolocator` for "I'm at the shop", and `flutter_map` (OpenStreetMap, no key) or a link to `https://www.google.com/maps/dir/?api=1&destination=<lat>,<lng>` for directions.
 
 ```http
@@ -337,8 +337,8 @@ All under `/me`, with a **customer** token. These routes show every shop whose c
 
 | Method & path | Returns |
 |---|---|
-| `GET /me/shops` | `{ "shops": [ { "id", "name", "latin", "upi", "logo", "address", "balance", "paid", "lastAt", "online", "seenAt" } ], "totalDue" }` |
-| `GET /me/shops/:shopId` | `{ "shop": { "id", "name", "latin", "upi", "logo", "photo", "address", "lat", "lng", "online", "seenAt" }, "balance", "entries": [ { "id", "type", "amount", "items", "lines", "at" } ] }`, latest 200 first. `404` if the customer isn't on that shop's list |
+| `GET /me/shops` | `{ "shops": [ { "id", "name", "latin", "upi", "logo", "address", "balance", "paid", "lastAt", "online", "seenAt", "dueSince", "promise" } ], "totalDue" }` |
+| `GET /me/shops/:shopId` | `{ "shop": { "id", "name", "latin", "upi", "logo", "photo", "address", "lat", "lng", "hours", "online", "seenAt" }, "balance", "entries": [ { "id", "type", "amount", "items", "lines", "at" } ], "orders": [order], "notes": [note] }`, entries latest 200 first, orders latest 20, notes latest 30. `404` if the customer isn't on that shop's list |
 
 - `balance` is positive when the customer owes the shop.
 - `paid` is the total of the customer's payments at that shop.
@@ -346,7 +346,29 @@ All under `/me`, with a **customer** token. These routes show every shop whose c
 - `online` is `true` while the shopkeeper is logged in with the app open (see [`POST /shop/ping`](#online-status-the-green-dot-customers-see)). Show a **green** dot next to the shop's name when it is `true` and a **red** one when it is `false`, always with words too ("दुकान ऑनलाइन" / "दुकान ऑफ़लाइन"), never colour alone. `seenAt` is the last check-in, or `null` after logout. Refresh the list once a minute while it is on screen.
 - The customer's app also has **बोलकर पूछें** (ask by voice): "मेरा कितना बाकी है?" answers the total; naming a shop ("शर्मा किराना में कितना बाकी है") opens it and says its balance; "रसीद" on a cleared shop gives the no-dues receipt. And a language picker (भाषा).
 - When `balance` is ₹0 or less and the entries contain the payment that cleared the udhaar, offer the [no-dues receipt](#the-no-dues-receipt-बेबाकी-रसीद).
+- `dueSince` is when the balance last went from clear to owing (`null` when nothing is due); the app warns the customer after 7 days ("शर्मा किराना: ₹950, 12 दिन से बाकी"), unless they have promised a date still ahead. `promise` is the open promise `{ "dueDate", "amount" }` or `null`.
+- `lines` on an entry is the item-level bill (`qty`, `unit`, `price`, `total` per item); show each line.
 - `logo` (in the list) and `photo`, `address`, `lat`, `lng` (on the shop's page) come from the shop profile. The list leaves out the photo to stay light. Show the map and a directions button when `lat`/`lng` are set, and the address on its own otherwise.
+
+### Orders and notes to the shop
+
+The customer orders from their own app, and tells the shop things: "this entry is wrong", "I paid", "I'll pay by…". Nothing here changes the khata by itself; the shopkeeper decides.
+
+| Method & path | Who | Body | Returns |
+|---|---|---|---|
+| `POST /me/shops/:shopId/orders` | customer | `{ "text": "4 पारले जी, 2 मैगी" }` (1–300 chars) | `201 { "order" }`; `429 too_many_orders` when 5 are already waiting |
+| `POST /me/orders/:id/cancel` | customer | (none) | `{ "order" }`; only while `new` |
+| `POST /me/orders/:id/received` | customer | `{ "received": true/false, "feedback": "…" }` | `{ "order" }`; only once `accepted` |
+| `POST /me/shops/:shopId/notes` | customer | `{ "kind": "wrong", "entryId", "note" }` · `{ "kind": "paid", "amount", "note" }` · `{ "kind": "promise", "dueDate": "YYYY-MM-DD", "amount"?, "note"? }` | `201 { "note" }`; `404 no_entry` if the entry isn't theirs; `429 too_many_notes` at 20 open |
+| `GET /shop/inbox` | shopkeeper | (none) | `{ "orders": [order], "notes": [note] }`: everything open, plus the last 30 days |
+| `POST /shop/orders/:id/decide` | shopkeeper | `{ "accept": true, "total", "entryId" }` or `{ "accept": false, "reason" }` | `{ "order" }`; `404` once decided |
+| `POST /shop/notes/:id/done` | shopkeeper | (none) | `{ "note" }` |
+
+- An **order** is `{ "id", "text", "status": "new" | "accepted" | "declined" | "cancelled", "total", "entryId", "reason", "received": true/false/null, "feedback", "createdAt", "decidedAt", "receivedAt", "customerName" }`. In the shop's inbox it also has `customerId`, the customer's id in the khata (found by phone).
+- A **note** is `{ "id", "kind": "wrong" | "paid" | "promise", "entryId", "amount", "dueDate", "note", "status": "open" | "done", "createdAt", "doneAt", "customerName" }` (+ `customerId` in the inbox). A new promise closes the one before it. A promise date is 0–90 days ahead.
+- **Accepting is two steps in the app:** write the udhaar entry (`via: "order"`, with the item lines, which takes the stock out), then call `decide` with its id. If `decide` fails, remove the entry again.
+- What मुनीम जी says when an order arrives is worked out on the phone: the order text goes through the same parser as a spoken entry, each item is checked against the stock count (in stock, short, out, not counted, not in the list), priced from the price list, and read out with the customer's balance, days due and any promise, ending "मंज़ूर करूँ?". "हाँ" accepts; "नहीं" declines (with "सामान खत्म है" as the reason when something is out).
+- The web app checks the inbox every 30 seconds, when it comes back on screen and at login. A new order opens by itself and is read out, hands-free too.
 
 ---
 

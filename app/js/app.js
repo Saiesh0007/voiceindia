@@ -69,7 +69,9 @@ const P = {
   chart: '<path d="M4 19h16"/><path d="M5 15l4-4 3 3 6-6"/>',
   shop: '<path d="M4 10v10h16V10"/><path d="M3 10 5 4h14l2 6"/><path d="M3 10a3 3 0 0 0 6 0 3 3 0 0 0 6 0 3 3 0 0 0 6 0M10 20v-5h4v5"/>',
   plus: '<path d="M12 5v14M5 12h14"/>',
-  minus: '<path d="M5 12h14"/>'
+  minus: '<path d="M5 12h14"/>',
+  clock: '<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/>',
+  cart: '<path d="M3 4h2.5l2.2 10.5h10.6L20.5 7H6.6"/><circle cx="9.5" cy="19" r="1.4"/><circle cx="17" cy="19" r="1.4"/>'
 };
 const icon = (n, size = 24, sw = 2) =>
   `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="${sw}" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${P[n]}</svg>`;
@@ -124,7 +126,7 @@ function render() {
   }
   if (ui.view === 'customer' && !S.customer(ui.cid)) ui.view = 'home';
   const html = ui.view === 'customer' ? viewCustomer() : ui.view === 'reminders' ? viewReminders() : ui.view === 'profile' ? viewProfile()
-    : ui.view === 'inventory' ? viewInventory() : viewHome();
+    : ui.view === 'inventory' ? viewInventory() : ui.view === 'orders' ? viewOrders() : viewHome();
   const noDock = ui.view === 'reminders' || ui.view === 'profile';
   const dock = noDock ? '' : viewDock();
   app.className = 'app' + (noDock ? ' no-dock' : '');
@@ -197,6 +199,7 @@ function viewHome() {
     <div class="quick">
       <button class="quick-btn" data-act="inventory">${icon('box', 20)}<span>${esc(L.stockTitle)}</span>${lowN ? `<span class="badge low">${esc(L.lowCount(lowN))}</span>` : ''}</button>
       <button class="quick-btn" data-act="trends">${icon('chart', 20)}<span>${esc(L.trendsBtn)}</span></button>
+      <button class="quick-btn orders-btn" data-act="orders">${icon('cart', 20)}<span>${esc(L.ordersBtn)}</span>${newOrders().length + openNotes().length ? `<span class="badge new">${newOrders().length + openNotes().length}</span>` : ''}</button>
     </div>
     <section class="section">
       <div class="list-head"><h2>${esc(L.dues)}</h2><span>${esc(L.totalLine('', due.length)).replace(/^(\S*)\s?/, (m, w) => esc(w) + ' <b class="num">' + money(total) + '</b> ')}</span></div>
@@ -236,9 +239,10 @@ function viewCustomer() {
     const items = entryItems(e).join(', ');
     const title = (e.type === 'credit' ? L.credit : L.payment) + (items ? ' · ' + items : '');
     const via = L.via[e.via] || '';
-    return `<li><button class="entry" data-act="edit" data-id="${e.id}" data-flash="e-${e.id}">
+    const flagged = inbox.notes.some(n => n.kind === 'wrong' && n.status === 'open' && n.entryId === e.id);
+    return `<li><button class="entry${flagged ? ' flagged' : ''}" data-act="edit" data-id="${e.id}" data-flash="e-${e.id}">
       <span class="dir ${e.type}">${icon(e.type === 'credit' ? 'up' : 'down', 20, 2.4)}</span>
-      <span class="info"><span class="title">${esc(title)}</span><span class="meta">${esc(dateLabel(e.at, lang()))}${via ? ' · ' + esc(via) : ''}${e.consent ? ` · <span class="consent-tag">${icon('mic', 13, 2.4)}${esc(L.consentTag)}</span>` : ''}</span></span>
+      <span class="info"><span class="title">${esc(title)}</span>${flagged ? `<span class="flag-tag">${icon('alert', 13, 2.4)}${esc(L.flaggedTag)}</span>` : ''}<span class="meta">${esc(dateLabel(e.at, lang()))}${via ? ' · ' + esc(via) : ''}${e.consent ? ` · <span class="consent-tag">${icon('mic', 13, 2.4)}${esc(L.consentTag)}</span>` : ''}</span></span>
       <span class="right"><span class="amt num ${e.type}">${e.type === 'credit' ? '+' : '−'}${money(e.amount)}</span><span class="after num">${esc(L.balance)} ${money(after)}</span></span>
     </button></li>`;
   }).join('');
@@ -252,6 +256,7 @@ function viewCustomer() {
       ${c.phone ? `<div class="note num">${esc(fmtPhone(c.phone))}</div>` : ''}
       <div class="big num ${bal === 0 ? 'zero' : bal < 0 ? 'adv' : ''}" data-flash="bal">${bal === 0 ? esc(L.noDue) : money(bal)}${bal < 0 ? ' ' + esc(L.advance) : ''}</div>
       ${bal > 0 ? `<div class="since">${esc(L.since(days || 0))}${r !== null ? ' · ' + esc(r === 0 ? L.remindedToday : L.remindedAgo(r)) : ''}</div>
+      ${promiseOf(c.id) ? `<div class="promise-line">${icon('clock', 16, 2.4)}${esc(L.promiseLine(dueDateText(promiseOf(c.id).dueDate)))}${promiseOf(c.id).amount ? ' · ' + money(promiseOf(c.id).amount) : ''}</div>` : ''}
       <button class="btn whatsapp full" data-act="remind-one" data-id="${c.id}">${icon('send', 22)}${esc(L.remindSingle)}</button>
       <button class="btn secondary full pdf-btn" data-act="share-pdf" data-id="${c.id}">${icon('file', 20)}${esc(L.pdfBtn)}</button>` : ''}
       ${bal <= 0 && hasClearing(c.id) ? `<div class="rcpt-line">${icon('check', 18, 2.6)}${esc(L.rcptReady)}</div>
@@ -268,7 +273,7 @@ function viewCustomer() {
 function viewReminders() {
   const s = S.get();
   const due = S.dueList();
-  if (!ui.remind.picked) ui.remind.picked = new Set(due.filter(x => S.remindedDays(x.c.id) !== 0).map(x => x.c.id));
+  if (!ui.remind.picked) ui.remind.picked = new Set(due.filter(x => S.remindedDays(x.c.id) !== 0 && !promisedAhead(x.c.id)).map(x => x.c.id));
   const picked = ui.remind.picked;
   const chosen = due.filter(x => picked.has(x.c.id));
   const sum = chosen.reduce((a, x) => a + x.bal, 0);
@@ -276,7 +281,8 @@ function viewReminders() {
   const rows = due.map(({ c, bal, days }) => {
     const r = S.remindedDays(c.id);
     const on = picked.has(c.id);
-    const meta = r === 0 ? L.remindedToday : r !== null ? L.remindedAgo(r) : L.since(days || 0);
+    const pr = promiseOf(c.id);
+    const meta = (r === 0 ? L.remindedToday : r !== null ? L.remindedAgo(r) : L.since(days || 0)) + (pr ? ' · ' + L.promiseLine(dueDateText(pr.dueDate)) : '');
     return `<li><button class="remind-row" role="checkbox" aria-checked="${on}" data-act="toggle-remind" data-id="${c.id}">
       <span class="box">${on ? icon('check', 18, 3) : ''}</span>
       <span class="info"><span class="name">${esc(nm(c))}</span><span class="meta ${r === 0 ? 'sent' : ''}">${esc(meta)}</span></span>
@@ -1323,6 +1329,18 @@ async function answerCustomer(alts) {
   const keys = new Set(alts.join(' ').split(/\s+/).map(w => tkey(w)).filter(k => k && k.length > 2));
   const named = shops.find(sh => [sh.name, sh.latin].filter(Boolean).join(' ').split(/\s+/).some(w => { const k = tkey(w); return k.length > 2 && keys.has(k); }));
   const wantsReceipt = alts.some(a => /रसीद|पावती|receipt|rasid|raseed|pavti/i.test(a));
+  const wantsOrder = alts.some(a => /मँगा|मंगा|मँगवा|मंगवा|ऑर्डर|आर्डर|order|चाहिए|chahiye|हवे|हवं|पाठवा|भेज दो|bhej do|mangwa|manga/i.test(a));
+  const target = named || (p.open && p.detail ? null : shops.length === 1 ? shops[0] : null);
+  if (wantsOrder && (target || (p.open && p.detail))) {
+    if (target && (!p.open || p.open !== target.id)) await openPortalShop(target.id);
+    const d = ui.portal.detail;
+    if (!d) return;
+    const shopKeys = new Set([d.shop.name, d.shop.latin].filter(Boolean).join(' ').split(/\s+/).map(w => tkey(w)).filter(k => k && k.length > 2));
+    const ORDW = /^(मँगा|मंगा|मँगवा|मंगवा|ऑर्डर|आर्डर|order|चाहिए|chahiye|हवे|हवं|पाठवा|भेज|bhej|mangwa|manga|से|कडून|from|please|प्लीज़|मुझे|mujhe|मला|है|हैं|करना|करो|दो|देना|ना|i|want|need|to)/i;
+    const text = alts[0].split(/\s+/).filter(w => !shopKeys.has(tkey(w)) && !ORDW.test(w)).join(' ').replace(/^[,\s]+|[,\s]+$/g, '');
+    myOrderSheet(text);
+    return say(L.orderCheckSay);
+  }
   if (named) {
     await openPortalShop(named.id);
     const d = ui.portal.detail;
@@ -1398,13 +1416,15 @@ function refreshPortal() {
 }
 if (typeof window !== 'undefined') {
   setInterval(() => { pingShop(); refreshPortal(); }, 60000);
-  document.addEventListener('visibilitychange', () => { if (!document.hidden) { pingShop(true); refreshPortal(); } });
-  window.addEventListener('online', () => pingShop(true));
+  setInterval(() => { if (!document.hidden) loadInbox(); }, 30000);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) { pingShop(true); refreshPortal(); loadInbox(); } });
+  window.addEventListener('online', () => { pingShop(true); loadInbox(); });
 }
 
 /** After a shopkeeper logs in: bring this phone's ledger in line with the server's copy. */
 async function loadShop(sess) {
   pingShop(true);
+  setTimeout(loadInbox, 1500);
   ui.loading = true;
   try {
     const local = S.get();
@@ -1427,7 +1447,7 @@ async function loadShop(sess) {
 // Logo, shop-front photo, address and map. Kept on the phone (so it shows offline)
 // and on the server (so the shop's customers see it in their app).
 const PROFILE = 'bolokhata.profile';
-const blankProfile = () => ({ shopId: null, address: '', lat: null, lng: null, logo: null, photo: null, dirty: false });
+const blankProfile = () => ({ shopId: null, address: '', hours: '', lat: null, lng: null, logo: null, photo: null, dirty: false });
 function profile() {
   try {
     const p = JSON.parse(localStorage.getItem(PROFILE) || 'null');
@@ -1448,7 +1468,7 @@ async function loadProfile(sess) {
   if (mine.dirty) return pushProfile();
   try {
     const r = await API.call('GET', '/shop/profile');
-    saveProfile({ address: r.address, lat: r.lat, lng: r.lng, logo: r.logo, photo: r.photo, dirty: false });
+    saveProfile({ address: r.address, hours: r.hours || '', lat: r.lat, lng: r.lng, logo: r.logo, photo: r.photo, dirty: false });
     if (!flow.sheet) render();
   } catch (e) { /* offline: what the phone has is shown */ }
 }
@@ -1458,7 +1478,7 @@ async function pushProfile() {
   if (!p.dirty || profilePushing || !sess || sess.user.local || role() !== 'shopkeeper') return false;
   profilePushing = true;
   try {
-    await API.call('PUT', '/shop/profile', { address: p.address, lat: p.lat, lng: p.lng, logo: p.logo, photo: p.photo });
+    await API.call('PUT', '/shop/profile', { address: p.address, hours: p.hours || '', lat: p.lat, lng: p.lng, logo: p.logo, photo: p.photo });
     saveProfile({ ...profile(), dirty: false });
     return true;
   } catch (e) { return false; } finally { profilePushing = false; }
@@ -1497,7 +1517,7 @@ function mapCard(lat, lng, address, title) {
 function openProfile() {
   closeSheet();
   const p = profile();
-  ui.pf = { address: p.address, lat: p.lat, lng: p.lng, logo: p.logo, photo: p.photo, locating: false };
+  ui.pf = { address: p.address, hours: p.hours || '', lat: p.lat, lng: p.lng, logo: p.logo, photo: p.photo, locating: false };
   ui.view = 'profile'; render(); window.scrollTo({ top: 0 });
 }
 function viewProfile() {
@@ -1522,6 +1542,7 @@ function viewProfile() {
         <input type="file" id="pf-logo" accept="image/*" hidden>
       </div>
       <label class="field"><span>${esc(L.pfAddress)}</span><textarea class="input" id="pf-addr" rows="3" maxlength="300" placeholder="${esc(L.pfAddressPh)}">${esc(d.address || '')}</textarea></label>
+      <label class="field"><span>${esc(L.pfHours)}</span><input class="input" id="pf-hours" maxlength="80" autocomplete="off" placeholder="${esc(L.pfHoursPh)}" value="${esc(d.hours || '')}"></label>
       <div class="field"><span>${esc(L.pfMap)}</span>
         <button class="btn secondary full" data-act="pf-locate" ${d.locating ? 'disabled' : ''}>${icon('down', 20)}${esc(d.locating ? L.pfLocating : has ? L.pfRelocate : L.pfLocate)}</button>
         ${has ? `<iframe class="map" src="${esc(mapEmbed(d.lat, d.lng))}" title="${esc(L.pfMap)}" loading="lazy"></iframe>
@@ -1539,12 +1560,12 @@ async function profileImage(input) {
   try {
     ui.pf[logo ? 'logo' : 'photo'] = await shrinkImage(file, logo ? { square: true, size: 256, limit: 100 * 1024 } : { max: 1280, quality: 0.75, limit: 600 * 1024 });
   } catch (e) { toast(L.pfImgErr, 'warn'); }
-  ui.pf.address = ($('#pf-addr') || {}).value ?? ui.pf.address;
+  ui.pf.address = ($('#pf-addr') || {}).value ?? ui.pf.address; ui.pf.hours = ($('#pf-hours') || {}).value ?? ui.pf.hours;
   render();
 }
 function profileLocate() {
   if (!navigator.geolocation) { toast(L.pfNoLocation, 'warn'); return; }
-  ui.pf.address = ($('#pf-addr') || {}).value ?? ui.pf.address;
+  ui.pf.address = ($('#pf-addr') || {}).value ?? ui.pf.address; ui.pf.hours = ($('#pf-hours') || {}).value ?? ui.pf.hours;
   ui.pf.locating = true; render();
   navigator.geolocation.getCurrentPosition(pos => {
     ui.pf.lat = Math.round(pos.coords.latitude * 1e6) / 1e6; ui.pf.lng = Math.round(pos.coords.longitude * 1e6) / 1e6;
@@ -1554,7 +1575,8 @@ function profileLocate() {
 async function profileSave() {
   const d = ui.pf;
   d.address = (($('#pf-addr') || {}).value || '').trim();
-  if (!saveProfile({ address: d.address, lat: d.lat, lng: d.lng, logo: d.logo, photo: d.photo, dirty: true })) return;
+  d.hours = (($('#pf-hours') || {}).value || '').trim().slice(0, 80);
+  if (!saveProfile({ address: d.address, hours: d.hours, lat: d.lat, lng: d.lng, logo: d.logo, photo: d.photo, dirty: true })) return;
   const sess = API.session();
   const sent = sess && sess.user.local ? true : await pushProfile();
   if (sess && sess.user.local) saveProfile({ ...profile(), dirty: false });
@@ -1650,7 +1672,8 @@ function viewPortal() {
   const rows = shops.map(s => `<li><button class="row" data-act="portal-open" data-id="${esc(s.id)}">
       ${s.logo ? `<img class="avatar shop-logo" src="${esc(s.logo)}" alt="">` : `<span class="avatar" aria-hidden="true">${esc(initial(lang() === 'en' ? s.latin || s.name : s.name))}</span>`}
       <span class="info"><span class="name">${esc(lang() === 'en' ? s.latin || s.name : s.name)}${presenceDot(s.online)}</span>
-        <span class="meta">${esc([s.online ? L.shopOnline : L.shopOffline, L.paidTotal(s.paid), s.lastAt ? L.lastOn(dateLabel(new Date(s.lastAt).getTime(), lang())) : ''].filter(Boolean).join(' · '))}</span></span>
+        <span class="meta">${esc([s.online ? L.shopOnline : L.shopOffline, L.paidTotal(s.paid), s.lastAt ? L.lastOn(dateLabel(new Date(s.lastAt).getTime(), lang())) : ''].filter(Boolean).join(' · '))}</span>
+        ${s.balance > 0 && s.dueSince ? `<span class="meta due-days ${daysSince(s.dueSince) >= DUE_ALERT ? 'late' : ''}">${esc(L.since(daysSince(s.dueSince)))}${s.promise ? ' · ' + esc(L.myPromise(dueDateText(s.promise.dueDate))) : ''}</span>` : ''}</span>
       <span class="amt num ${s.balance > 0 ? '' : s.balance < 0 ? 'adv' : 'zero'}">${esc(balLabel(s.balance))}</span></button></li>`).join('');
   return `<div class="portal">
     <header class="top"><div class="brand"><span class="logo">${icon('mic', 24, 2.2)}</span><div><h1>${esc((sess.user && sess.user.name) || L.myShops)}</h1><p>${esc(L.appName)}</p></div></div>
@@ -1662,6 +1685,8 @@ function viewPortal() {
       <button class="btn primary full portal-ask" data-act="portal-ask">${icon('mic', 22, 2.2)}${esc(L.askBtn)}</button>
       <p class="sub ask-hint">${esc(L.askHint)}</p>
     </section>
+    ${shops.filter(s => s.balance > 0 && s.dueSince && daysSince(s.dueSince) >= DUE_ALERT && !(s.promise && s.promise.dueDate >= todayISO())).map(s =>
+      `<button class="due-alert" data-act="portal-open" data-id="${esc(s.id)}">${icon('alert', 20)}<span>${esc(L.dueAlert(lang() === 'en' ? s.latin || s.name : s.name, money(s.balance), daysSince(s.dueSince)))}</span></button>`).join('')}
     ${langNote()}
     ${p.error ? `<p class="login-err" role="alert" style="margin:12px 16px">${esc(p.error)}</p>` : ''}
     <section class="section"><div class="list-head"><h2>${esc(L.myShops)}</h2><span>${shops.length}</span></div>
@@ -1676,22 +1701,54 @@ function viewPortalShop() {
   if (!d) return `<div class="portal"><div class="sub-top"><button class="back" data-act="portal-back" aria-label="${esc(L.back)}">${icon('back', 26)}</button></div><p class="sub" style="padding:0 16px">${esc(p.error || L.loading)}</p></div>`;
   const name = lang() === 'en' ? d.shop.latin || d.shop.name : d.shop.name;
   const upi = d.shop.upi && d.balance > 0 ? 'upi://pay?' + new URLSearchParams({ pa: d.shop.upi, pn: d.shop.latin || d.shop.name, am: String(d.balance), cu: 'INR', tn: 'Bolo Khata' }) : '';
+  const notes = d.notes || [], orders = d.orders || [];
   const rows = d.entries.map(e => {
-    const items = (e.lines && e.lines.length ? e.lines.map(lineText) : (e.items || []).map(itemName)).join(', ');
-    return `<li><div class="entry"><span class="dir ${e.type}">${icon(e.type === 'credit' ? 'up' : 'down', 20, 2.4)}</span>
-      <span class="info"><span class="title">${esc((e.type === 'credit' ? L.credit : L.payment) + (items ? ' · ' + items : ''))}</span><span class="meta">${esc(dateLabel(new Date(e.at).getTime(), lang()))}</span></span>
+    const bill = e.lines && e.lines.length ? e.lines : null;
+    const items = bill ? '' : (e.items || []).map(itemName).join(', ');
+    const flag = e.id && notes.find(n => n.kind === 'wrong' && n.entryId === e.id);
+    return `<li><div class="entry portal-entry${flag && flag.status === 'open' ? ' flagged' : ''}"><span class="dir ${e.type}">${icon(e.type === 'credit' ? 'up' : 'down', 20, 2.4)}</span>
+      <span class="info"><span class="title">${esc((e.type === 'credit' ? L.credit : L.payment) + (items ? ' · ' + items : ''))}</span>
+        ${bill ? `<span class="bill-lines">${bill.map(l => `<span class="bill-line"><span>${esc(lineText(l))}${l.price && l.qty ? ` × ${money(l.price)}` : ''}</span>${l.total !== null && l.total !== undefined ? `<b class="num">${money(l.total)}</b>` : ''}</span>`).join('')}</span>` : ''}
+        <span class="meta">${esc(dateLabel(new Date(e.at).getTime(), lang()))}</span>
+        ${flag ? `<span class="flag-tag ${flag.status}">${icon(flag.status === 'open' ? 'alert' : 'check', 13, 2.4)}${esc(flag.status === 'open' ? L.flaggedSent : L.flaggedSeen)}</span>`
+          : e.id ? `<button class="link-btn wrong-btn" data-act="portal-wrong" data-id="${esc(e.id)}">${esc(L.wrongBtn)}</button>` : ''}</span>
       <span class="right"><span class="amt num ${e.type}">${e.type === 'credit' ? '+' : '−'}${money(e.amount)}</span></span></div></li>`;
   }).join('');
+  const oRows = orders.map(o => {
+    const st = o.status === 'accepted' ? (o.received === true ? L.ordGot : o.received === false ? L.ordNotGot : L.ordReady) : L.ordStatusMine[o.status] || o.status;
+    return `<li class="my-order ${o.status}"><div class="mo-top"><span class="mo-text">“${esc(o.text)}”</span>${o.total !== null && o.total !== undefined ? `<b class="num">${money(o.total)}</b>` : ''}</div>
+      <div class="mo-meta"><b class="ord-st ${o.status}${o.received === false ? ' bad' : ''}">${esc(st)}</b> · ${esc(dateLabel(new Date(o.createdAt).getTime(), lang()))}</div>
+      ${o.reason ? `<p class="mo-reason">${esc(L.ordReasonLine(o.reason))}</p>` : ''}
+      ${o.feedback ? `<p class="feedback">“${esc(o.feedback)}”</p>` : ''}
+      ${o.status === 'new' ? `<div class="note-btns"><button class="btn small secondary" data-act="my-ord-cancel" data-id="${esc(o.id)}">${esc(L.ordCancel)}</button></div>` : ''}
+      ${o.status === 'accepted' && o.received === null ? `<div class="note-btns"><button class="btn small primary" data-act="my-ord-got" data-id="${esc(o.id)}">${esc(L.ordGotBtn)}</button><button class="btn small secondary" data-act="my-ord-notgot" data-id="${esc(o.id)}">${esc(L.ordNotGotBtn)}</button></div>` : ''}</li>`;
+  }).join('');
+  const nRows = notes.filter(n => n.kind !== 'wrong').map(n => `<li class="my-note"><span>${esc(n.kind === 'paid' ? L.myPaid(money(n.amount || 0)) : L.myPromise(dueDateText(n.dueDate)) + (n.amount ? ' · ' + money(n.amount) : ''))}</span>
+      <small class="${n.status}">${esc(n.status === 'open' ? L.noteWaiting : L.noteSeen)}</small></li>`).join('');
+  const days = d.balance > 0 && d.dueSince ? daysSince(d.dueSince) : 0;
+  const prom = notes.find(n => n.kind === 'promise' && n.status === 'open');
   return `<div class="portal"><div class="sub-top"><button class="back" data-act="portal-back" aria-label="${esc(L.back)}">${icon('back', 26)}</button>
       ${d.shop.logo ? `<img class="sub-logo shop-logo" src="${esc(d.shop.logo)}" alt="">` : ''}<h1>${esc(name)}${presenceDot(d.shop.online)}</h1></div>
     <p class="presence-line ${d.shop.online ? 'on' : 'off'}">${esc(d.shop.online ? L.shopOnlineLong : L.shopOfflineLong)}</p>
+    ${d.shop.hours ? `<p class="hours-line">${icon('clock', 16, 2.2)}${esc(L.hoursLine(d.shop.hours))}</p>` : ''}
     ${d.shop.photo ? `<div class="shop-front"><img src="${esc(d.shop.photo)}" alt="${esc(L.pfPhoto)}"></div>` : ''}
     <section class="hero card">
       <div class="big num ${d.balance > 0 ? '' : d.balance < 0 ? 'adv' : 'zero'}">${esc(balLabel(d.balance))}</div>
+      ${days ? `<div class="since ${days >= DUE_ALERT ? 'late' : ''}">${esc(L.since(days))}</div>` : ''}
+      ${prom ? `<div class="promise-line">${icon('clock', 16, 2.4)}${esc(L.myPromise(dueDateText(prom.dueDate)))}${prom.amount ? ' · ' + money(prom.amount) : ''}</div>` : ''}
       ${upi ? `<a class="btn whatsapp full" href="${esc(upi)}">${icon('send', 22)}${esc(L.payUpi)} · ${money(d.balance)}</a>` : ''}
       <button class="btn secondary full" data-act="portal-listen">${icon('speaker', 22)}${esc(L.listen)}</button>
       ${d.balance <= 0 && lastClearing(d.entries.slice().sort((x, y) => new Date(x.at) - new Date(y.at))) ? `<button class="btn secondary full portal-rcpt" data-act="portal-rcpt">${icon('file', 20)}${esc(L.rcptPortal)}</button>` : ''}
     </section>
+    <section class="section"><div class="list-head"><h2>${esc(L.talkShop)}</h2></div>
+      <div class="talk-grid">
+        <button class="talk-btn" data-act="my-order">${icon('cart', 22)}<span>${esc(L.orderBtnMine)}</span></button>
+        <button class="talk-btn" data-act="my-paid" ${d.balance > 0 ? '' : 'disabled'}>${icon('check', 22, 2.4)}<span>${esc(L.paidBtn)}</span></button>
+        <button class="talk-btn" data-act="my-promise" ${d.balance > 0 ? '' : 'disabled'}>${icon('clock', 22)}<span>${esc(L.promiseBtn)}</span></button>
+        <button class="talk-btn" data-act="my-stmt" ${d.entries.length ? '' : 'disabled'}>${icon('file', 22)}<span>${esc(L.myStmtBtn)}</span></button>
+      </div></section>
+    ${oRows ? `<section class="section"><div class="list-head"><h2>${esc(L.myOrdersH)}</h2><span>${orders.length}</span></div><ul class="card list my-orders">${oRows}</ul></section>` : ''}
+    ${nRows ? `<section class="section"><div class="list-head"><h2>${esc(L.myNotesH)}</h2></div><ul class="card list my-notes">${nRows}</ul></section>` : ''}
     ${d.shop.address || d.shop.lat !== null && d.shop.lat !== undefined ? `<section class="section"><div class="list-head"><h2>${esc(L.pfWhere)}</h2></div>${mapCard(d.shop.lat, d.shop.lng, d.shop.address, name)}</section>` : ''}
     <section class="section"><div class="list-head"><h2>${esc(L.history)}</h2></div><ul class="card list">${rows || '<li class="empty">—</li>'}</ul></section></div>`;
 }
@@ -1712,6 +1769,110 @@ async function openPortalShop(id) {
   try { ui.portal.detail = await API.call('GET', `/me/shops/${encodeURIComponent(id)}`); }
   catch (e) { ui.portal.error = L.err[e.code] || L.err.generic; }
   render(); window.scrollTo({ top: 0 });
+}
+
+// ---- the customer talks to the shop: an order, "this entry is wrong", "I paid", "I'll pay by …", their own statement
+const DUE_ALERT = 7; // days of unpaid udhaar before the customer's app warns them
+const daysSince = iso => Math.max(0, Math.floor((Date.now() - new Date(iso).getTime()) / 86400000));
+const shopNameOf = d => (lang() === 'en' ? d.shop.latin || d.shop.name : d.shop.name);
+async function portalPost(path, body, okMsg) {
+  const gen = flow.sheet ? flow.gen : null; // the form this was sent from
+  try { await API.call('POST', path, body); }
+  catch (e) { toast(L.err[e.code] || L.err.generic, 'warn'); return false; }
+  if (gen !== null && flow.sheet && flow.gen === gen) closeSheet(); // never a form opened since
+  V.chime('ok');
+  if (okMsg) { toast(okMsg); say(okMsg); }
+  if (ui.portal && ui.portal.open) { try { ui.portal.detail = await API.call('GET', `/me/shops/${encodeURIComponent(ui.portal.open)}`); } catch (e) { /* the next refresh brings it */ } }
+  render();
+  return true;
+}
+function myOrderSheet(prefill) {
+  const d = ui.portal && ui.portal.detail;
+  if (!d) return;
+  openSheet(`<h2>${esc(L.orderTitleMine(shopNameOf(d)))}</h2>
+    <p class="sub">${esc(L.orderHintMine)}</p>
+    <div class="say-row"><textarea class="input" id="my-ord-text" rows="3" maxlength="300" placeholder="${esc(L.orderPlaceholder)}">${esc(prefill || '')}</textarea>
+      <button class="icon-btn mic-small" data-act="my-ord-mic" aria-label="${esc(L.askBtn)}">${icon('mic', 22, 2.2)}</button></div>
+    <div class="actions"><button class="btn secondary" data-act="close-sheet">${esc(L.cancel)}</button><button class="btn primary" data-act="my-ord-send">${icon('send', 20)}${esc(L.orderSend)}</button></div>`, 'my-order');
+  if (!prefill) setTimeout(() => { const t = $('#my-ord-text'); if (t) t.focus(); }, 60);
+}
+async function dictateOrder() {
+  if (!V.canListen()) { toast(L.noSpeech, 'warn'); return; }
+  const btn = $('[data-act="my-ord-mic"]');
+  if (btn) btn.classList.add('listening');
+  const res = await V.listen(lang(), { maxMs: 12000, onInterim: x => { const t = $('#my-ord-text'); if (t) t.placeholder = x; } });
+  if (btn) btn.classList.remove('listening');
+  if (res.error) { if (res.error !== 'aborted') toast(L.heardNothing, 'warn'); return; }
+  const t = $('#my-ord-text');
+  if (t) t.value = (t.value.trim() ? t.value.trim() + ', ' : '') + res.alternatives[0];
+}
+function sendMyOrder() {
+  const d = ui.portal.detail, text = String(($('#my-ord-text') || {}).value || '').trim();
+  if (!text) { toast(L.orderEmpty, 'warn'); return; }
+  return portalPost(`/me/shops/${encodeURIComponent(d.shop.id)}/orders`, { text }, L.orderSent(shopNameOf(d)));
+}
+function myPaidSheet() {
+  const d = ui.portal.detail;
+  openSheet(`<h2>${esc(L.paidTitle)}</h2><p class="sub">${esc(L.paidHint(shopNameOf(d)))}</p>
+    <label class="field"><span>${esc(L.amountLbl)}</span><input class="input num" id="my-paid-amt" inputmode="decimal" autocomplete="off" value="${esc(String(d.balance > 0 ? d.balance : ''))}"></label>
+    <label class="field"><span>${esc(L.noteLbl)}</span><input class="input" id="my-paid-note" maxlength="300" autocomplete="off" placeholder="${esc(L.paidNotePh)}"></label>
+    <div class="actions"><button class="btn secondary" data-act="close-sheet">${esc(L.cancel)}</button><button class="btn primary" data-act="my-paid-send">${esc(L.tellShop)}</button></div>`, 'my-paid');
+}
+function sendMyPaid() {
+  const d = ui.portal.detail, amount = Number(String($('#my-paid-amt').value).replace(/[^\d.]/g, ''));
+  if (!(amount > 0)) { toast(L.amountNeeded, 'warn'); return; }
+  return portalPost(`/me/shops/${encodeURIComponent(d.shop.id)}/notes`, { kind: 'paid', amount, note: $('#my-paid-note').value }, L.paidSent);
+}
+function isoIn(days) { const x = new Date(Date.now() + days * 86400000); return `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, '0')}-${String(x.getDate()).padStart(2, '0')}`; }
+function myPromiseSheet() {
+  const d = ui.portal.detail;
+  openSheet(`<h2>${esc(L.promiseTitle)}</h2><p class="sub">${esc(L.promiseHint)}</p>
+    <label class="field"><span>${esc(L.promiseDate)}</span><input class="input" type="date" id="my-prom-date" min="${isoIn(0)}" max="${isoIn(90)}" value="${isoIn(7)}"></label>
+    <label class="field"><span>${esc(L.promiseAmt)}</span><input class="input num" id="my-prom-amt" inputmode="decimal" autocomplete="off" value="${esc(String(d.balance))}"></label>
+    <label class="field"><span>${esc(L.noteLbl)}</span><input class="input" id="my-prom-note" maxlength="300" autocomplete="off"></label>
+    <div class="actions"><button class="btn secondary" data-act="close-sheet">${esc(L.cancel)}</button><button class="btn primary" data-act="my-prom-send">${esc(L.tellShop)}</button></div>`, 'my-promise');
+}
+function sendMyPromise() {
+  const d = ui.portal.detail, dueDate = $('#my-prom-date').value;
+  const amount = Number(String($('#my-prom-amt').value).replace(/[^\d.]/g, '')) || null;
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(dueDate) || dueDate < isoIn(0) || dueDate > isoIn(90)) { toast(L.promiseBad, 'warn'); return; }
+  return portalPost(`/me/shops/${encodeURIComponent(d.shop.id)}/notes`, { kind: 'promise', dueDate, amount, note: $('#my-prom-note').value }, L.promiseSent(dueDateText(dueDate)));
+}
+function myWrongSheet(entryId) {
+  const d = ui.portal.detail, e = d.entries.find(x => x.id === entryId);
+  if (!e) return;
+  flow.wrong = entryId;
+  openSheet(`<h2>${esc(L.wrongTitle)}</h2>
+    <p class="sub">${esc((e.type === 'credit' ? L.credit : L.payment) + ' ' + money(e.amount) + ' · ' + dateLabel(new Date(e.at).getTime(), lang()))}</p>
+    <label class="field"><span>${esc(L.wrongWhat)}</span><textarea class="input" id="my-wrong-note" rows="3" maxlength="300" placeholder="${esc(L.wrongPh)}"></textarea></label>
+    <div class="actions"><button class="btn secondary" data-act="close-sheet">${esc(L.cancel)}</button><button class="btn primary" data-act="my-wrong-send">${esc(L.tellShop)}</button></div>`, 'my-wrong');
+}
+function sendMyWrong() {
+  const d = ui.portal.detail, note = $('#my-wrong-note').value.trim();
+  if (!note) { toast(L.wrongEmpty, 'warn'); return; }
+  return portalPost(`/me/shops/${encodeURIComponent(d.shop.id)}/notes`, { kind: 'wrong', entryId: flow.wrong, note }, L.wrongSent);
+}
+function myReceivedSheet(id, got) {
+  flow.recv = { id, got };
+  openSheet(`<h2>${esc(got ? L.ordGotTitle : L.ordNotGotTitle)}</h2>
+    <label class="field"><span>${esc(L.feedbackLbl)}</span><textarea class="input" id="my-fb" rows="3" maxlength="300" placeholder="${esc(got ? L.feedbackPhGot : L.feedbackPhNot)}"></textarea></label>
+    <div class="actions"><button class="btn secondary" data-act="close-sheet">${esc(L.cancel)}</button><button class="btn primary" data-act="my-recv-send">${esc(L.tellShop)}</button></div>`, 'my-recv');
+}
+function sendMyReceived() {
+  const r = flow.recv;
+  if (!r) return;
+  return portalPost(`/me/orders/${encodeURIComponent(r.id)}/received`, { received: r.got, feedback: $('#my-fb').value }, r.got ? L.ordThanks : L.ordSorry);
+}
+function myStatement() {
+  const d = ui.portal.detail;
+  if (!d) return;
+  const cl = lang(), me = (API.session() || {}).user || {};
+  const st = assembleStatement({
+    cl, list: d.entries, bal: d.balance, mode: 'statement',
+    shop: shopNameOf(d), name: me.name || '', noBase: me.phone ? String(me.phone).slice(-4) : 'ME',
+    phone: me.phone ? fmtPhone(me.phone) : '', shopPhone: '', upi: d.shop.upi || '', logo: d.shop.logo || null, address: d.shop.address || ''
+  });
+  if (st) sharePdfFile(st, d.shop.latin || d.shop.name, st.LL.pdfShareText(st.name, st.shop, money(d.balance)));
 }
 
 // ---- a customer's own account: the shop gives them a one-time code
@@ -1921,6 +2082,7 @@ function openPage(pg) {
   if (pg === 'inventory') openInventory();
   else if (pg === 'profile') openProfile();
   else if (pg === 'dues') openReminders(false);
+  else if (pg === 'orders') openOrdersPage();
   else if (pg === 'settings') { ui.view = 'home'; render(); openSettings(); }
   else { ui.view = 'home'; render(); window.scrollTo({ top: 0 }); }
   const m = L.pageSay[pg] || L.pageSay.home;
@@ -2554,6 +2716,213 @@ function openSettings() {
     <p class="fineprint">${icon('lock', 14)} ${esc(L.privacy)}</p>`, 'settings');
 }
 
+// ---------------------------------------------------------------- orders and what customers tell the shop
+// A customer orders from their own app ("4 पारले जी, 2 मैगी"). मुनीम जी reads it against the shelf
+// and the customer's khata, says what it found, and on "हाँ" writes it as udhaar. The customer then
+// says whether it arrived, with feedback, which the shop sees here too. Customers can also say an
+// entry is wrong, that they paid, or by when they will pay.
+const inbox = { orders: [], notes: [], at: 0, busy: false };
+const SEEN = 'bolokhata.seenOrders';
+const seenOrders = () => { try { return new Set(JSON.parse(localStorage.getItem(SEEN) || '[]')); } catch (e) { return new Set(); } };
+function markSeen(id) { const s = seenOrders(); s.add(id); localStorage.setItem(SEEN, JSON.stringify([...s].slice(-300))); }
+const newOrders = () => inbox.orders.filter(o => o.status === 'new');
+const openNotes = () => inbox.notes.filter(n => n.status === 'open');
+const promiseOf = cid => inbox.notes.find(n => n.kind === 'promise' && n.status === 'open' && n.customerId === cid) || null;
+const todayISO = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
+const promisedAhead = cid => { const p = promiseOf(cid); return !!(p && p.dueDate >= todayISO()); };
+const dueDateText = iso => { const [y, m, d] = iso.split('-').map(Number); return shortDate(new Date(y, m - 1, d).getTime(), lang()); };
+const custOf = x => (x && x.customerId ? S.customer(x.customerId) : null);
+const whoOf = x => { const c = custOf(x); return c ? nm(c) : x.customerName || '—'; };
+
+async function loadInbox() {
+  const sess = API.session();
+  if (role() !== 'shopkeeper' || !sess || API.expired(sess) || sess.user.local || !navigator.onLine || inbox.busy) return;
+  inbox.busy = true;
+  try { const r = await API.call('GET', '/shop/inbox'); inbox.orders = r.orders || []; inbox.notes = r.notes || []; inbox.at = Date.now(); }
+  catch (e) { return; }
+  finally { inbox.busy = false; }
+  if (['home', 'orders', 'customer', 'reminders'].includes(ui.view) && !document.querySelector('#app input:focus, #app textarea:focus')) render();
+  announceOrders();
+}
+// A new order: open it and say it (hands-free too), unless something else is on screen; then try at the next check.
+function announceOrders() {
+  if (role() !== 'shopkeeper' || flow.sheet || !$('#listen').hidden || V.isSpeaking()) return;
+  const seen = seenOrders();
+  const o = newOrders().slice().reverse().find(x => !seen.has(x.id));
+  if (!o) return;
+  markSeen(o.id);
+  V.chime('ok'); V.vibrate(40);
+  openOrder(o.id, true);
+}
+
+/** What मुनीम जी checks in an order: each item against the shelf and the price list, and the customer's khata. */
+function orderInsight(o) {
+  const p = parseBest([o.text], []);
+  const raw = p.intent === 'multi' ? p.entries.flatMap(e => e.lines || []) : p.lines || [];
+  const lines = raw.filter(l => l.id || l.newItem).map(l => ({ ...l }));
+  const st = S.get().stock;
+  const before = Object.fromEntries(lines.filter(l => l.id).map(l => [l.id, st[l.id]]));
+  capToStock(lines, {});
+  const bill = priceLines(lines, cat());
+  const rows = bill.lines.map((l, i) => {
+    const name = l.id ? itemName(l.id) : newItemName(l.newItem);
+    let state = 'ok';
+    if (!l.id) state = 'new';
+    else if (before[l.id] === undefined) state = 'nocount';
+    else if (lines[i].asked) state = before[l.id] <= 0 ? 'out' : 'short';
+    return { name, text: lineText(l.asked ? { ...l, qty: l.asked.qty, unit: l.asked.unit } : l), give: lineText(l), state, total: l.total, have: before[l.id] };
+  });
+  const c = custOf(o);
+  return { lines: bill.lines, total: bill.complete && bill.total > 0 ? bill.total : null, rows, c, bal: c ? S.balance(c.id) : 0, days: c ? S.dueDays(c.id) || 0 : 0,
+    promise: c ? promiseOf(c.id) : null, understood: rows.length > 0, allOk: rows.length > 0 && rows.every(r => r.state === 'ok' || r.state === 'nocount') };
+}
+function orderSpeech(o, ins) {
+  const name = whoOf(o), parts = [L.ordNewSay(name, ins.rows.map(r => r.text).join(', ') || o.text)];
+  if (!ins.understood) parts.push(L.ordNotUnderstood);
+  else if (ins.allOk) parts.push(L.ordAllIn);
+  else for (const r of ins.rows) {
+    if (r.state === 'out') parts.push(L.ordOut(r.name));
+    else if (r.state === 'short') parts.push(L.ordShort(r.name, r.give));
+    else if (r.state === 'new') parts.push(L.ordNewItem(r.name));
+  }
+  parts.push(ins.total !== null ? L.ordBill(ins.total) : L.ordNoPrice);
+  if (ins.bal > 0) parts.push(L.ordOwes(ins.bal, ins.days));
+  if (ins.promise) parts.push(L.ordPromise(dueDateText(ins.promise.dueDate)));
+  parts.push(L.ordAsk);
+  return parts.join(' ');
+}
+function openOrder(id, spoken) {
+  const o = inbox.orders.find(x => x.id === id);
+  if (!o) return;
+  if (o.status !== 'new') return openOrdersPage();
+  const ins = orderInsight(o);
+  flow.order = { id, ins };
+  const chip = r => `<span class="ord-chip ${r.state}">${esc(L.ordState[r.state](r))}</span>`;
+  const rows = ins.rows.map(r => `<div class="ord-row"><span class="what">${esc(r.text)}</span>${chip(r)}<span class="num">${r.total !== null && r.total !== undefined ? money(r.total) : '—'}</span></div>`).join('');
+  openSheet(`<h2>${esc(L.ordTitle(whoOf(o)))}</h2>
+    <p class="sub ord-said">“${esc(o.text)}” · ${esc(dateLabel(new Date(o.createdAt).getTime(), lang()))}</p>
+    <div class="ord-rows">${rows || `<p class="sub">${esc(L.ordNotUnderstood)}</p>`}</div>
+    ${ins.total !== null ? `<div class="ord-total"><span>${esc(L.ordBillLbl)}</span><b class="num">${money(ins.total)}</b></div>`
+      : `<label class="field"><span>${esc(L.ordAmtLbl)}</span><input class="input" id="ord-amt" inputmode="decimal" placeholder="₹" autocomplete="off"></label>`}
+    <p class="ord-cust">${esc(ins.c ? (ins.bal > 0 ? L.ordOwesLine(money(ins.bal), ins.days) : L.noDue) : L.ordNoCust)}${ins.promise ? ' · ' + esc(L.promiseLine(dueDateText(ins.promise.dueDate))) : ''}</p>
+    ${earHTML(L.sayYesNo)}
+    <div class="actions"><button class="btn secondary" data-act="ord-no">${esc(L.ordDecline)}</button><button class="btn primary" data-act="ord-yes" ${ins.c ? '' : 'disabled'}>${esc(L.ordAccept)}</button></div>
+    <div class="actions one"><button class="btn secondary full later-btn" data-act="close-sheet">${esc(L.later)}</button></div>`, 'order');
+  const handler = alts => {
+    const yn = parseYesNo(alts[0]) || alts.map(parseYesNo).find(Boolean) || null;
+    if (yn === 'yes') return acceptOrder(true);
+    if (yn === 'no') return declineOrder();
+    const amt = ins.total === null ? alts.map(parseAmount).find(a => a) : null;
+    if (amt) { const i = $('#ord-amt'); if (i) i.value = amt; return acceptOrder(true); }
+    if (parseLater(alts[0])) { closeSheet(); return say(L.laterSay); }
+    listenInSheet(handler, L.sayYesNo);
+  };
+  flow.pending = null;
+  if (spoken || always()) sayThenListen(orderSpeech(o, ins), handler, L.sayYesNo);
+  else say(orderSpeech(o, ins));
+}
+async function acceptOrder(voice) {
+  const f = flow.order;
+  if (!f) return;
+  const o = inbox.orders.find(x => x.id === f.id), ins = f.ins;
+  if (!o || !ins.c) return;
+  const amount = ins.total !== null ? ins.total : Number(String(($('#ord-amt') || {}).value || '').replace(/[^\d.]/g, ''));
+  if (!(amount > 0)) {
+    const i = $('#ord-amt'); if (i) i.focus();
+    toast(L.ordNeedAmt, 'warn');
+    if (voice) sayThenListen(L.ordNeedAmt, alts => { const a = alts.map(parseAmount).find(x => x); if (a) { const el = $('#ord-amt'); if (el) el.value = a; acceptOrder(true); } }, L.ordAmtLbl);
+    return;
+  }
+  const c = ins.c;
+  const lines = ins.total !== null ? ins.lines : [];
+  const stockOut = lines.length ? S.tracked(stockDelta(lines, cat())) : null;
+  const items = [...new Set(lines.filter(l => l.id).map(l => l.id))];
+  const e = S.addEntry({ cid: c.id, type: 'credit', amount, items, lines: linesToSave({ bill: { lines } }), via: 'order', transcript: o.text, stockOut });
+  try { await API.call('POST', `/shop/orders/${encodeURIComponent(o.id)}/decide`, { accept: true, total: amount, entryId: e.id }); }
+  catch (err) {
+    S.removeEntry(e.id);
+    toast(L.err[err.code] || L.ordFailed, 'warn'); say(L.ordFailed);
+    return;
+  }
+  Object.assign(o, { status: 'accepted', total: amount, entryId: e.id, decidedAt: new Date().toISOString() });
+  flow.order = null;
+  closeSheet();
+  V.chime('ok'); V.vibrate(35);
+  if (always()) { ui.view = 'home'; ui.flash = 'c-' + c.id; } else { ui.view = 'orders'; }
+  render();
+  const msg = L.ordAccepted(nm(c), amount, S.balance(c.id)) + lowWarnText(stockOut);
+  toast(msg, 'ok', { undo: e.id });
+  say(msg);
+}
+async function declineOrder() {
+  const f = flow.order;
+  if (!f) return;
+  const o = inbox.orders.find(x => x.id === f.id);
+  if (!o) return;
+  const reason = String(($('#ord-reason') || {}).value || '').trim() || (f.ins.rows.some(r => r.state === 'out') ? L.ordOutReason : '');
+  try { await API.call('POST', `/shop/orders/${encodeURIComponent(o.id)}/decide`, { accept: false, reason }); }
+  catch (err) { toast(L.err[err.code] || L.ordFailed, 'warn'); return; }
+  Object.assign(o, { status: 'declined', reason });
+  flow.order = null;
+  closeSheet(); render();
+  const m = L.ordDeclined(whoOf(o));
+  toast(m, 'warn'); say(m);
+}
+async function noteDone(id, quiet) {
+  const n = inbox.notes.find(x => x.id === id);
+  if (!n) return;
+  try { await API.call('POST', `/shop/notes/${encodeURIComponent(id)}/done`); } catch (err) { toast(L.err[err.code] || L.ordFailed, 'warn'); return false; }
+  n.status = 'done'; render();
+  if (!quiet) toast(L.noteDoneMsg);
+  return true;
+}
+// "I paid ₹950" from the customer: write it as jama, then mark the note done
+async function noteJama(id) {
+  const n = inbox.notes.find(x => x.id === id), c = custOf(n);
+  if (!n || !c || !(n.amount > 0)) return;
+  const e = S.addEntry({ cid: c.id, type: 'payment', amount: n.amount, items: [], via: 'upi', transcript: n.note || '' });
+  await noteDone(id, true);
+  V.chime('ok');
+  const bal = S.balance(c.id), msg = L.saved({ type: 'payment', name: nm(c) }, bal);
+  render();
+  toast(msg, 'ok', { undo: e.id });
+  if (clears(e, bal)) return offerReceipt(c, msg);
+  say(msg);
+}
+function openOrdersPage() { closeSheet(); ui.view = 'orders'; render(); window.scrollTo({ top: 0 }); loadInbox(); }
+function viewOrders() {
+  const fresh = newOrders(), notes = openNotes();
+  const old = inbox.orders.filter(o => o.status !== 'new');
+  const oRow = o => {
+    const c = custOf(o);
+    const st = o.status === 'accepted' ? (o.received === true ? L.ordGot : o.received === false ? L.ordNotGot : L.ordWaiting) : L.ordStatus[o.status] || o.status;
+    return `<li><button class="row" data-act="ord-open" data-id="${esc(o.id)}">${c ? avatar(c) : '<span class="avatar">?</span>'}
+      <span class="info"><span class="name">${esc(whoOf(o))}</span><span class="meta">“${esc(o.text)}”</span>
+        <span class="meta">${esc(dateLabel(new Date(o.createdAt).getTime(), lang()))} · <b class="ord-st ${o.status}${o.received === false ? ' bad' : ''}">${esc(st)}</b></span>
+        ${o.feedback ? `<span class="meta feedback">“${esc(o.feedback)}”</span>` : ''}</span>
+      ${o.total !== null && o.total !== undefined ? `<span class="amt num">${money(o.total)}</span>` : ''}</button></li>`;
+  };
+  const nRow = n => {
+    const c = custOf(n);
+    const e = n.entryId ? S.get().entries.find(x => x.id === n.entryId) : null;
+    const what = n.kind === 'wrong' ? L.noteWrong(e ? `${e.type === 'credit' ? L.credit : L.payment} ${money(e.amount)}, ${shortDate(e.at, lang())}` : '')
+      : n.kind === 'paid' ? L.notePaid(money(n.amount || 0)) : L.notePromise(dueDateText(n.dueDate), n.amount ? money(n.amount) : '');
+    const btns = n.kind === 'paid' ? `<button class="btn small primary" data-act="note-jama" data-id="${esc(n.id)}" ${c ? '' : 'disabled'}>${esc(L.noteJamaBtn)}</button><button class="btn small secondary" data-act="note-done" data-id="${esc(n.id)}">${esc(L.noteNotGot)}</button>`
+      : n.kind === 'wrong' ? `${c ? `<button class="btn small secondary" data-act="open" data-id="${esc(c.id)}">${esc(L.noteSeeEntry)}</button>` : ''}<button class="btn small primary" data-act="note-done" data-id="${esc(n.id)}">${esc(L.noteFixed)}</button>`
+      : `<button class="btn small secondary" data-act="note-done" data-id="${esc(n.id)}">${esc(L.noteOk)}</button>`;
+    return `<li class="note-row ${n.kind}"><div class="note-head">${c ? avatar(c) : ''}<div><b>${esc(whoOf(n))}</b><p>${esc(what)}</p>${n.note ? `<p class="feedback">“${esc(n.note)}”</p>` : ''}<small>${esc(dateLabel(new Date(n.createdAt).getTime(), lang()))}</small></div></div>
+      <div class="note-btns">${btns}</div></li>`;
+  };
+  return `<div class="sub-top"><button class="back" data-act="home" aria-label="${esc(L.back)}">${icon('back', 26)}</button><h1>${esc(L.ordersTitle)}</h1></div>
+    ${munimBar(false)}
+    <section class="section"><div class="list-head"><h2>${esc(L.ordNewH)}</h2><span>${fresh.length}</span></div>
+      ${fresh.length ? `<ul class="card list">${fresh.map(oRow).join('')}</ul>` : `<div class="card empty">${esc(L.ordNone)}</div>`}</section>
+    <section class="section"><div class="list-head"><h2>${esc(L.notesH)}</h2><span>${notes.length}</span></div>
+      ${notes.length ? `<ul class="card list notes">${notes.map(nRow).join('')}</ul>` : `<div class="card empty">${esc(L.notesNone)}</div>`}</section>
+    ${old.length ? `<section class="section"><div class="list-head"><h2>${esc(L.ordOldH)}</h2><span>${old.length}</span></div><ul class="card list">${old.map(oRow).join('')}</ul></section>` : ''}
+    <p class="fineprint" style="padding:0 16px 120px">${esc(L.ordHint)}</p>`;
+}
+
 // ---------------------------------------------------------------- events
 const actions = {
   'set-lang': el => { S.setPref('lang', el.dataset.lang); S.setPref('langAuto', false); L = t(el.dataset.lang); ui.view = 'home'; render(); say(L.tagline); },
@@ -2569,7 +2938,7 @@ const actions = {
   'pf-save': () => profileSave(),
   'pf-clear': el => {
     if (!ui.pf) return;
-    ui.pf.address = ($('#pf-addr') || {}).value ?? ui.pf.address;
+    ui.pf.address = ($('#pf-addr') || {}).value ?? ui.pf.address; ui.pf.hours = ($('#pf-hours') || {}).value ?? ui.pf.hours;
     if (el.dataset.what === 'location') { ui.pf.lat = null; ui.pf.lng = null; } else ui.pf[el.dataset.what] = null;
     render();
   },
@@ -2653,6 +3022,20 @@ const actions = {
   'login-lang': el => { S.setPref('lang', el.dataset.lang); S.setPref('langAuto', false); L = t(el.dataset.lang); render(); },
   'portal-lang': el => { S.setPref('lang', el.dataset.lang); S.setPref('langAuto', false); L = t(el.dataset.lang); render(); },
   'portal-ask': () => portalAsk(),
+  'my-order': () => myOrderSheet(''),
+  'my-ord-mic': () => dictateOrder(),
+  'my-ord-send': () => sendMyOrder(),
+  'my-ord-cancel': el => portalPost(`/me/orders/${encodeURIComponent(el.dataset.id)}/cancel`, {}, L.ordCancelled),
+  'my-ord-got': el => myReceivedSheet(el.dataset.id, true),
+  'my-ord-notgot': el => myReceivedSheet(el.dataset.id, false),
+  'my-recv-send': () => sendMyReceived(),
+  'my-paid': () => myPaidSheet(),
+  'my-paid-send': () => sendMyPaid(),
+  'my-promise': () => myPromiseSheet(),
+  'my-prom-send': () => sendMyPromise(),
+  'portal-wrong': el => myWrongSheet(el.dataset.id),
+  'my-wrong-send': () => sendMyWrong(),
+  'my-stmt': () => myStatement(),
   'lang-note': () => {
     ui.langNote = null;
     if (role() === 'customer') { render(); const el = $('#portal-lang'); if (el) el.scrollIntoView({ behavior: 'smooth' }); return; }
@@ -2680,6 +3063,12 @@ const actions = {
   },
   stock: () => openStock(false),
   inventory: () => openInventory(),
+  orders: () => openOrdersPage(),
+  'ord-open': el => openOrder(el.dataset.id, false),
+  'ord-yes': () => acceptOrder(false),
+  'ord-no': () => declineOrder(),
+  'note-done': el => noteDone(el.dataset.id),
+  'note-jama': el => noteJama(el.dataset.id),
   'inv-step': el => { const id = el.dataset.id, q = S.get().stock[id] || 0; setCount(id, Math.max(0, Math.round((q + Number(el.dataset.d)) * 1000) / 1000)); },
   'inv-track': el => setCount(el.dataset.id, 0),
   'inv-add': () => { ui.addItem = null; openAddItem(); },
@@ -2806,6 +3195,7 @@ setInterval(() => { if (role() && API.expired() && navigator.onLine && !flow.she
 syncCatalog();
 if (params.get('lang') && LANGS[params.get('lang')]) S.setPref('lang', params.get('lang'));
 render();
+setTimeout(loadInbox, 2500);
 pingShop(true); // the shop shows online to its customers as soon as the app opens
 
 if ('serviceWorker' in navigator && location.protocol !== 'file:') {

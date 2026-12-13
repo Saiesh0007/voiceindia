@@ -15,6 +15,7 @@ export function loadEnv() {
 
 // numeric comes back as a string by default; money fits safely in a JS number.
 pg.types.setTypeParser(1700, v => (v === null ? null : parseFloat(v)));
+pg.types.setTypeParser(1082, v => v); // a date stays '2026-12-20', never shifted by the server's time zone
 
 let pool = null;
 export function db() {
